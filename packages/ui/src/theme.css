@@ -1,0 +1,78 @@
+/* PATRIK VPN design tokens. Dark is the default; [data-theme="light"] switches. */
+@theme {
+  --color-bg: var(--pv-bg);
+  --color-surface: var(--pv-surface);
+  --color-surface-2: var(--pv-surface-2);
+  --color-border: var(--pv-border);
+  --color-text: var(--pv-text);
+  --color-muted: var(--pv-muted);
+  --color-brand: var(--pv-brand);
+  --color-brand-strong: var(--pv-brand-strong);
+  --color-brand-contrast: var(--pv-brand-contrast);
+  --color-ok: var(--pv-ok);
+  --color-warn: var(--pv-warn);
+  --color-danger: var(--pv-danger);
+  --color-info: var(--pv-info);
+  --font-sans: "Inter", "Segoe UI", "Vazirmatn", "Noto Sans Arabic", "Tahoma", system-ui, sans-serif;
+  --radius-card: 1rem;
+}
+
+:root {
+  color-scheme: dark;
+  --pv-bg: #070b14;
+  --pv-surface: #0e1525;
+  --pv-surface-2: #152036;
+  --pv-border: #22304d;
+  --pv-text: #e8eefc;
+  --pv-muted: #93a3c4;
+  --pv-brand: #4f8cff;
+  --pv-brand-strong: #79a8ff;
+  --pv-brand-contrast: #06101f;
+  --pv-ok: #34d399;
+  --pv-warn: #fbbf24;
+  --pv-danger: #f87171;
+  --pv-info: #60a5fa;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --pv-bg: #f6f8fc;
+  --pv-surface: #ffffff;
+  --pv-surface-2: #eef2fa;
+  --pv-border: #d5ddee;
+  --pv-text: #0d1526;
+  --pv-muted: #50607f;
+  --pv-brand: #2563eb;
+  --pv-brand-strong: #1d4ed8;
+  --pv-brand-contrast: #ffffff;
+  --pv-ok: #059669;
+  --pv-warn: #b45309;
+  --pv-danger: #dc2626;
+  --pv-info: #2563eb;
+}
+
+html {
+  background: var(--pv-bg);
+  color: var(--pv-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--pv-brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes pv-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pv-ok) 55%, transparent); }
+  50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--pv-ok) 0%, transparent); }
+}
+
+@keyframes pv-spin {
+  to { transform: rotate(360deg); }
+}

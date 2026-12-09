@@ -1,0 +1,18 @@
+{
+  "name": "patrik-vpn",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:web": "pnpm --filter @patrik/web build",
+    "build:admin": "pnpm --filter @patrik/admin build",
+    "build:desktop-ui": "pnpm --filter @patrik/desktop build",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r test",
+    "dev:web": "pnpm --filter @patrik/web dev",
+    "dev:admin": "pnpm --filter @patrik/admin dev"
+  }
+}
