@@ -1,0 +1,66 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+!**/testdata/**/*.pem
+*.p12
+*.pfx
+*.jks
+*.keystore
+keystore.properties
+secrets/
+
+# --- Local toolchains / caches ---
+.toolchains/
+.cache/
+.scratch/
+tmp/
+
+# --- Go ---
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# --- Node ---
+node_modules/
+.pnpm-store/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+next-env.d.ts
+
+# --- Rust / Tauri ---
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+apps/desktop/src-tauri/resources/wintun.dll
+
+# --- Android ---
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+apps/android/.idea/
+*.apk
+*.aab
+
+# --- Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
