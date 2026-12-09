@@ -69,13 +69,13 @@ func TestVLESSUDPRoundTrip(t *testing.T) {
 	if err := srv.WaitListening(ctx, "tcp", serverPort); err != nil {
 		t.Fatal(err)
 	}
-	localPort, _ := FreePort("udp")
-	ccfg, err := ClientConfig(&vpnconfig.VLESS{Address: "127.0.0.1", Port: serverPort, UUID: uuid, Security: "tls", Network: "tcp",
-		ServerName: "node.test", CACertificatePEM: string(mustRead(t, cert))}, localPort, "127.0.0.1:"+strconv.Itoa(echoPort))
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli, err := Start(bin, ccfg)
+	var ccfg []byte
+	cli, localPort, err := StartOnFreePort(ctx, bin, "udp", func(port int) ([]byte, error) {
+		var err error
+		ccfg, err = ClientConfig(&vpnconfig.VLESS{Address: "127.0.0.1", Port: serverPort, UUID: uuid, Security: "tls", Network: "tcp",
+			ServerName: "node.test", CACertificatePEM: string(mustRead(t, cert))}, port, "127.0.0.1:"+strconv.Itoa(echoPort))
+		return ccfg, err
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +85,6 @@ func TestVLESSUDPRoundTrip(t *testing.T) {
 			t.Logf("client config:\n%s\nclient output:\n%s", ccfg, cli.Output())
 		}
 	}()
-	if err := cli.WaitListening(ctx, "udp", localPort); err != nil {
-		t.Fatal(err)
-	}
 	conn, err := net.Dial("udp", "127.0.0.1:"+strconv.Itoa(localPort))
 	if err != nil {
 		t.Fatal(err)

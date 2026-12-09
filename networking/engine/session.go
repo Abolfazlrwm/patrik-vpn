@@ -132,6 +132,15 @@ func (e *Engine) establish(ctx context.Context, cand Candidate, s Settings) (_ *
 	if err != nil {
 		return nil, &ConnectError{Code: "tunnel_setup_failed", Err: err}
 	}
+	if s.KillSwitch || s.DNSMode == "tunnel_strict" {
+		// Re-apply now that the interface exists: Windows binds the WFP permit
+		// filter to the adapter LUID and macOS only now knows the utun name.
+		pol := e.firewallPolicy(sess.transport, cfg, s)
+		pol.TunnelName = sess.tunnel.Name()
+		if err := e.opts.Platform.Firewall().Apply(pol); err != nil {
+			return nil, &ConnectError{Code: "firewall_failed", Err: err}
+		}
+	}
 	if bind == nil {
 		bind = e.opts.Platform.Bind()
 	}

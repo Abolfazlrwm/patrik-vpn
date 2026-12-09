@@ -111,6 +111,20 @@ func (d *Device) Close() { d.dev.Close() }
 // BindUpdate re-opens sockets after a network change (roaming).
 func (d *Device) BindUpdate() error { return d.dev.BindUpdate() }
 
+// ListenPort returns the UDP port the device is bound to.
+func (d *Device) ListenPort() (int, error) {
+	raw, err := d.dev.IpcGet()
+	if err != nil {
+		return 0, err
+	}
+	for _, line := range strings.Split(raw, "\n") {
+		if v, ok := strings.CutPrefix(line, "listen_port="); ok {
+			return strconv.Atoi(v)
+		}
+	}
+	return 0, fmt.Errorf("wireguard: listen port unknown")
+}
+
 // PeerStatus is the runtime state of a peer.
 type PeerStatus struct {
 	PublicKey     wgkeys.Key

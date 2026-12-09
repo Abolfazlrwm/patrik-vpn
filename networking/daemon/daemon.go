@@ -1,0 +1,230 @@
+package daemon
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/patrikvpn/patrik-vpn/networking/engine"
+	"github.com/patrikvpn/patrik-vpn/networking/platform"
+	"github.com/patrikvpn/patrik-vpn/networking/xray"
+)
+
+// Version of the daemon.
+var Version = "0.1.0"
+
+// Settings persisted by the daemon.
+type Settings struct {
+	AutoConnect bool `json:"auto_connect"`
+	// AlwaysRequireVPN keeps the kill switch engaged even while disconnected.
+	AlwaysRequireVPN bool `json:"always_require_vpn"`
+}
+
+// state is written while connected so an unclean exit can be detected.
+type state struct {
+	Active      bool                   `json:"active"`
+	KillSwitch  bool                   `json:"kill_switch"`
+	LastRequest *engine.ConnectRequest `json:"last_request,omitempty"`
+	Settings    Settings               `json:"settings"`
+}
+
+// Daemon wires the engine, key store and persistent state.
+type Daemon struct {
+	Dir      string
+	Platform platform.Platform
+	Engine   *engine.Engine
+	Keys     *KeyStore
+	Log      *slog.Logger
+	Token    string
+	XrayBin  string
+
+	mu sync.Mutex
+	st state
+	// recovered is set when the previous run ended while connected.
+	recovered bool
+}
+
+// New prepares a daemon rooted at dir.
+func New(dir string, p platform.Platform, log *slog.Logger, xrayBin string) (*Daemon, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	d := &Daemon{Dir: dir, Platform: p, Log: log, Keys: NewKeyStore(dir), XrayBin: xrayBin}
+	d.Engine = engine.New(engine.Options{Platform: p, PrivateKey: d.Keys.Private, XrayBinary: xrayBin, Logger: log})
+	if err := d.loadState(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+func (d *Daemon) statePath() string { return filepath.Join(d.Dir, "state.json") }
+
+func (d *Daemon) loadState() error {
+	b, err := os.ReadFile(d.statePath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, &d.st); err != nil {
+		d.Log.Warn("ignoring corrupt daemon state", "err", err)
+		d.st = state{}
+	}
+	return nil
+}
+
+func (d *Daemon) saveState() {
+	b, _ := json.MarshalIndent(d.st, "", "  ")
+	tmp := d.statePath() + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		d.Log.Error("save state", "err", err)
+		return
+	}
+	_ = restrictToService(tmp)
+	if err := os.Rename(tmp, d.statePath()); err != nil {
+		d.Log.Error("save state", "err", err)
+	}
+}
+
+// WriteToken creates the per-boot IPC token readable by local users.
+func (d *Daemon) WriteToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	d.Token = hex.EncodeToString(b)
+	path := filepath.Join(d.Dir, "ipc-token")
+	if err := os.WriteFile(path, []byte(d.Token), 0o644); err != nil {
+		return "", err
+	}
+	return path, allowLocalUsersRead(path)
+}
+
+// Recover runs at startup: after an unclean exit with the kill switch on, the
+// firewall is re-engaged (fail closed) until the user decides; with
+// auto-connect the last connection is re-established.
+func (d *Daemon) Recover(ctx context.Context) {
+	d.mu.Lock()
+	st := d.st
+	d.mu.Unlock()
+	if st.Active && st.KillSwitch && st.LastRequest != nil {
+		d.recovered = true
+		d.Log.Warn("previous session ended unexpectedly; keeping traffic blocked")
+		if err := d.applyBlock(st.LastRequest); err != nil {
+			d.Log.Error("re-engaging kill switch failed", "err", err)
+		}
+	} else if st.Settings.AlwaysRequireVPN && st.LastRequest != nil {
+		if err := d.applyBlock(st.LastRequest); err != nil {
+			d.Log.Error("always-require-VPN block failed", "err", err)
+		}
+	}
+	if st.LastRequest == nil {
+		return
+	}
+	if st.Settings.AutoConnect || (d.recovered && st.LastRequest.Settings.AutoReconnect) {
+		go func() {
+			if err := d.Connect(ctx, *st.LastRequest); err != nil {
+				d.Log.Warn("auto-connect failed", "err", err)
+			}
+		}()
+	}
+}
+
+// applyBlock engages the firewall allowing only the transport endpoints of
+// the given request (so a reconnect remains possible).
+func (d *Daemon) applyBlock(req *engine.ConnectRequest) error {
+	if !d.Platform.Capabilities().KillSwitch {
+		return platform.ErrUnsupported
+	}
+	pol := platform.Policy{TunnelName: "PatrikVPN", BlockNonTunnel: true, AllowLAN: req.Settings.AllowLAN}
+	for _, c := range req.Candidates {
+		first := c.Config
+		if c.Entry != nil {
+			first = *c.Entry
+		}
+		if ap, err := first.EndpointAddrPort(); err == nil && first.Transport.VLESS == nil {
+			pol.Allow = append(pol.Allow, platform.Endpoint{Addr: ap, Proto: "udp"})
+		}
+	}
+	return d.Platform.Firewall().Apply(pol)
+}
+
+// Connect connects and persists the request for recovery/auto-connect.
+func (d *Daemon) Connect(ctx context.Context, req engine.ConnectRequest) error {
+	if req.Settings.HandshakeTimeout == 0 {
+		req.Settings.HandshakeTimeout = 15 * time.Second
+	}
+	err := d.Engine.Connect(ctx, req)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.recovered = false
+	if err == nil {
+		r := req
+		d.st.Active, d.st.KillSwitch, d.st.LastRequest = true, req.Settings.KillSwitch, &r
+		d.saveState()
+	}
+	return err
+}
+
+// Disconnect disconnects; with "always require VPN" traffic stays blocked.
+func (d *Daemon) Disconnect(ctx context.Context) error {
+	err := d.Engine.Disconnect(ctx)
+	d.mu.Lock()
+	d.st.Active, d.recovered = false, false
+	settings, last := d.st.Settings, d.st.LastRequest
+	d.saveState()
+	d.mu.Unlock()
+	if settings.AlwaysRequireVPN && last != nil {
+		if berr := d.applyBlock(last); berr != nil {
+			d.Log.Error("always-require-VPN block failed", "err", berr)
+		}
+	}
+	return err
+}
+
+// SettingsSnapshot returns the persisted settings.
+func (d *Daemon) SettingsSnapshot() Settings {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.st.Settings
+}
+
+// UpdateSettings persists settings.
+func (d *Daemon) UpdateSettings(s Settings) error {
+	if s.AlwaysRequireVPN && !d.Platform.Capabilities().KillSwitch {
+		return platform.ErrUnsupported
+	}
+	d.mu.Lock()
+	d.st.Settings = s
+	d.saveState()
+	connected := d.st.Active
+	last := d.st.LastRequest
+	d.mu.Unlock()
+	if !s.AlwaysRequireVPN && !connected {
+		_ = d.Platform.Firewall().Clear()
+	} else if s.AlwaysRequireVPN && !connected && last != nil {
+		return d.applyBlock(last)
+	}
+	return nil
+}
+
+// XrayAvailable reports whether obfuscated transports can be used.
+func (d *Daemon) XrayAvailable() bool {
+	_, err := xray.FindBinary(d.XrayBin)
+	return err == nil
+}
+
+// Recovered reports whether the daemon is holding a fail-closed block after a crash.
+func (d *Daemon) Recovered() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.recovered
+}

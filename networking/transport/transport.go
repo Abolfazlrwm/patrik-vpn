@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
-	"time"
 
 	"github.com/patrikvpn/patrik-vpn/networking/vpnconfig"
 	"github.com/patrikvpn/patrik-vpn/networking/xray"
@@ -82,22 +81,11 @@ func (v *vless) Start(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	port, err := xray.FreePort("udp")
+	target := net.JoinHostPort("127.0.0.1", strconv.Itoa(v.wgPort))
+	p, port, err := xray.StartOnFreePort(ctx, bin, "udp", func(port int) ([]byte, error) {
+		return xray.ClientConfig(v.cfg, port, target)
+	})
 	if err != nil {
-		return "", err
-	}
-	conf, err := xray.ClientConfig(v.cfg, port, net.JoinHostPort("127.0.0.1", strconv.Itoa(v.wgPort)))
-	if err != nil {
-		return "", err
-	}
-	p, err := xray.Start(bin, conf)
-	if err != nil {
-		return "", err
-	}
-	wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := p.WaitListening(wctx, "udp", port); err != nil {
-		_ = p.Stop()
 		return "", err
 	}
 	v.proc, v.local = p, port

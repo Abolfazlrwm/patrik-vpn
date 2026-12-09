@@ -178,3 +178,36 @@ func FreePort(network string) (int, error) {
 	defer l.Close()
 	return l.Addr().(*net.TCPAddr).Port, nil
 }
+
+// StartOnFreePort picks a free local port, renders the configuration for it
+// and starts xray, retrying when the port was taken in the meantime (the
+// selection is inherently racy). It returns once xray listens on the port.
+func StartOnFreePort(ctx context.Context, binary, network string, build func(port int) ([]byte, error)) (*Process, int, error) {
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		port, err := FreePort(network)
+		if err != nil {
+			return nil, 0, err
+		}
+		cfg, err := build(port)
+		if err != nil {
+			return nil, 0, err
+		}
+		p, err := Start(binary, cfg)
+		if err != nil {
+			return nil, 0, err
+		}
+		wctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err = p.WaitListening(wctx, network, port)
+		cancel()
+		if err == nil {
+			return p, port, nil
+		}
+		_ = p.Stop()
+		lastErr = err
+		if !strings.Contains(err.Error(), "bind") && !strings.Contains(err.Error(), "address already in use") {
+			return nil, 0, err
+		}
+	}
+	return nil, 0, fmt.Errorf("xray: no usable local port: %w", lastErr)
+}
