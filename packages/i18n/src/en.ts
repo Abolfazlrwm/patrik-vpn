@@ -41,6 +41,7 @@ export const en = {
     none: "None",
     optional: "optional",
     required: "Required",
+    settings: "Settings",
   },
   state: {
     disconnected: "Disconnected",
@@ -203,6 +204,10 @@ export const en = {
     localCounters: "Measured locally from the WireGuard device",
     measured: "TCP connect time",
     noServers: "No servers available right now.",
+    autoReconnect: "Reconnect automatically",
+    appliesNextConnection: "Changes apply on the next connection.",
+    rotateKey: "Rotate device key",
+    rotateKeyHint: "A new WireGuard key is generated on this device and registered. Active tunnels must reconnect.",
   },
 };
 

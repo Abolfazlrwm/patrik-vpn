@@ -1,0 +1,46 @@
+groups:
+  - name: patrik-api
+    rules:
+      - alert: PatrikAPIDown
+        expr: up{job="patrik-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "PATRIK API is not responding to scrapes"
+      - alert: PatrikAPIHighErrorRate
+        expr: sum(rate(patrik_http_requests_total{code="5xx"}[5m])) / clamp_min(sum(rate(patrik_http_requests_total[5m])), 1) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5% of API requests fail with 5xx"
+      - alert: PatrikAPISlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(patrik_http_request_duration_seconds_bucket{route!~".*node/peers.*"}[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency above 1s (long-polls excluded)"
+      - alert: PatrikDBPoolExhausted
+        expr: patrik_db_pool_acquired_conns >= patrik_db_pool_total_conns and patrik_db_pool_total_conns > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "All database connections are in use"
+      - alert: PatrikJobsFailing
+        expr: increase(patrik_job_runs_total{result="error"}[30m]) > 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Background job {{ $labels.job }} is failing"
+  - name: patrik-vpn
+    rules:
+      - alert: PatrikNodesOffline
+        expr: patrik_vpn_nodes{state="offline"} > 0
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value }} active VPN node(s) stopped sending heartbeats"
+      - alert: PatrikNodeCapacity
+        expr: patrik_vpn_connected_peers / clamp_min(patrik_vpn_capacity, 1) > 0.85
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "VPN fleet above 85% of configured capacity"

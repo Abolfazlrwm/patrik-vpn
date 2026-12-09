@@ -1,0 +1,12 @@
+# Provisions a PATRIK VPN node (Debian 12 / Ubuntu 24.04):
+#   ansible-playbook -i inventory.ini vpn-node.yml -e @group_vars/vpn_nodes.yml
+# Each host needs: patrik_tunnel_ipv4_cidr / patrik_tunnel_ipv6_cidr (must match
+# the node created in the admin console) and patrik_enrollment_token on first run.
+- name: Provision PATRIK VPN nodes
+  hosts: vpn_nodes
+  become: true
+  roles:
+    - base
+    - wireguard
+    - xray
+    - node_agent

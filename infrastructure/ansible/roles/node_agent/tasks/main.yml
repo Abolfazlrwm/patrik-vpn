@@ -1,0 +1,62 @@
+- name: Install node agent binary
+  ansible.builtin.copy:
+    src: "{{ patrik_node_agent_binary }}"
+    dest: /usr/local/bin/patrik-node-agent
+    mode: "0755"
+  notify: Restart node agent
+
+- name: Configuration directory
+  ansible.builtin.file:
+    path: /etc/patrik-node
+    state: directory
+    mode: "0750"
+
+- name: Advertised transports (PUBLIC parameters only)
+  ansible.builtin.copy:
+    dest: /etc/patrik-node/protocols.json
+    mode: "0640"
+    content: >-
+      {{ ([{"id": "wireguard-vless-reality", "port": patrik_xray_port,
+            "params": {"uuid": patrik_xray_uuid, "server_name": patrik_reality_server_names[0],
+                       "reality_public_key": patrik_reality_public_key, "reality_short_id": patrik_reality_short_id,
+                       "fingerprint": "chrome"}}] if patrik_xray_enabled else []) | to_nice_json }}
+  notify: Restart node agent
+
+- name: Environment file
+  ansible.builtin.template:
+    src: node-agent.env.j2
+    dest: /etc/patrik-node/node-agent.env
+    mode: "0600"
+  notify: Restart node agent
+
+- name: systemd unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/patrik-node-agent.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=PATRIK VPN node agent
+      After=network-online.target patrik-wg.service
+      Requires=patrik-wg.service
+      [Service]
+      EnvironmentFile=/etc/patrik-node/node-agent.env
+      ExecStart=/usr/local/bin/patrik-node-agent
+      StateDirectory=patrik-node
+      AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+      CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+      NoNewPrivileges=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+      PrivateTmp=yes
+      Restart=always
+      RestartSec=2
+      [Install]
+      WantedBy=multi-user.target
+  notify: Restart node agent
+
+- name: Enable node agent
+  ansible.builtin.systemd:
+    name: patrik-node-agent
+    enabled: true
+    state: started
+    daemon_reload: true

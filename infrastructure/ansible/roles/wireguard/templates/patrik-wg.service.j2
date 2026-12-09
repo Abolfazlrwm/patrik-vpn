@@ -1,0 +1,20 @@
+[Unit]
+Description=PATRIK VPN WireGuard interface (wg0)
+After=network-online.target nftables.service
+Wants=network-online.target
+Before=patrik-node-agent.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=-/usr/sbin/ip link del wg0
+ExecStart=/usr/sbin/ip link add wg0 type wireguard
+ExecStart=/usr/sbin/ip address add {{ patrik_gw4 }} dev wg0
+{% if patrik_gw6 %}
+ExecStart=/usr/sbin/ip -6 address add {{ patrik_gw6 }} dev wg0
+{% endif %}
+ExecStart=/usr/sbin/ip link set wg0 mtu 1420 up
+ExecStop=/usr/sbin/ip link del wg0
+
+[Install]
+WantedBy=multi-user.target

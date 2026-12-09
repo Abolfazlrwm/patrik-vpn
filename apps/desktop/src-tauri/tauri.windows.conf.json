@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/patrik-daemon.exe": "patrik-daemon.exe",
+      "binaries/wintun.dll": "wintun.dll"
+    }
+  }
+}

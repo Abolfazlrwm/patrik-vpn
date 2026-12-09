@@ -1,0 +1,47 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible (PATRIK VPN). No logging rules: connections are not recorded.
+flush ruleset
+
+define WAN = "{{ patrik_wan_interface }}"
+define TUN4 = {{ patrik_tunnel_ipv4_cidr }}
+{% if patrik_tunnel_ipv6_cidr is defined %}
+define TUN6 = {{ patrik_tunnel_ipv6_cidr }}
+{% endif %}
+
+table inet patrik {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+    ip saddr { {{ patrik_admin_ssh_cidrs | join(', ') }} } tcp dport { 22, 9100 } accept
+    iifname $WAN udp dport {{ patrik_wg_port }} accept
+    iifname $WAN tcp dport {{ patrik_ping_port }} accept
+{% if patrik_xray_enabled %}
+    iifname $WAN tcp dport {{ patrik_xray_port }} accept
+{% endif %}
+    # In-tunnel resolver and multi-hop relays on the gateway address.
+    iifname "wg0" meta l4proto { tcp, udp } th dport 53 accept
+    iifname "wg0" udp dport 40001-49999 accept
+  }
+
+  chain forward {
+    type filter hook forward priority filter; policy drop;
+    ct state established,related accept
+    # Clients may only reach the Internet: no client-to-client traffic and no
+    # access to private/provider networks.
+    iifname "wg0" oifname "wg0" drop
+    iifname "wg0" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16 } drop
+    iifname "wg0" ip6 daddr { fc00::/7, fe80::/10 } drop
+    iifname "wg0" oifname $WAN accept
+  }
+
+  chain postrouting {
+    type nat hook postrouting priority srcnat;
+    oifname $WAN ip saddr $TUN4 masquerade
+{% if patrik_tunnel_ipv6_cidr is defined %}
+    oifname $WAN ip6 saddr $TUN6 masquerade
+{% endif %}
+  }
+}

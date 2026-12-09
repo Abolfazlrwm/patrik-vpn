@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ConnectSettings, PrivacyMode } from "@patrik/api-client";
+import type { Locale } from "@patrik/i18n";
+
+export interface UiSettings {
+  locale: Locale;
+  theme: "dark" | "light";
+  privacyMode: "standard" | "enhanced" | "maximum" | "custom";
+  protocol: string; // "auto" | protocol id
+  killSwitch: boolean;
+  strictDns: boolean;
+  blockIpv6: boolean;
+  allowLan: boolean;
+  autoReconnect: boolean;
+  splitMode: "off" | "exclude" | "include";
+  splitCidrs: string;
+  multihop: boolean;
+  multihopEntry: string | null;
+  notifications: boolean;
+  favorites: string[];
+  recent: string[];
+  selectedServer: string | null; // null = automatic
+}
+
+export const defaults: UiSettings = {
+  locale: "en",
+  theme: "dark",
+  privacyMode: "standard",
+  protocol: "auto",
+  killSwitch: false,
+  strictDns: false,
+  blockIpv6: true,
+  allowLan: true,
+  autoReconnect: true,
+  splitMode: "off",
+  splitCidrs: "",
+  multihop: false,
+  multihopEntry: null,
+  notifications: true,
+  favorites: [],
+  recent: [],
+  selectedServer: null,
+};
+
+const KEY = "pv_desktop_settings";
+
+export function loadSettings(): UiSettings {
+  try {
+    return { ...defaults, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<UiSettings>) };
+  } catch {
+    return defaults;
+  }
+}
+
+/** Settings hook persisted to localStorage (no secrets are stored here). */
+export function useSettings() {
+  const [s, setS] = useState<UiSettings>(loadSettings);
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(s));
+    document.documentElement.dataset.theme = s.theme;
+    document.documentElement.lang = s.locale;
+    document.documentElement.dir = s.locale === "fa" ? "rtl" : "ltr";
+  }, [s]);
+  const update = useCallback((patch: Partial<UiSettings>) => setS((cur) => ({ ...cur, ...patch })), []);
+  return [s, update] as const;
+}
+
+/** Applies a server-defined privacy mode preset (single source of truth: GET /v1/vpn/routing-policy). */
+export function applyMode(mode: PrivacyMode): Partial<UiSettings> {
+  const p = mode.settings;
+  return {
+    privacyMode: mode.id,
+    killSwitch: p.kill_switch,
+    allowLan: p.allow_lan,
+    strictDns: p.dns_mode === "tunnel_strict",
+    blockIpv6: p.block_ipv6_leaks,
+    autoReconnect: p.auto_reconnect,
+    multihop: p.multihop,
+    protocol: p.prefer_obfuscation ? "wireguard-vless-reality" : "auto",
+  };
+}
+
+/** Parses the split-tunnel textarea into CIDRs, returning invalid lines. */
+export function parseCidrs(text: string): { cidrs: string[]; invalid: string[] } {
+  const cidrs: string[] = [];
+  const invalid: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const ok = /^(\d{1,3}\.){3}\d{1,3}\/(\d|[12]\d|3[0-2])$/.test(line) || /^[0-9a-fA-F:]+\/\d{1,3}$/.test(line);
+    (ok ? cidrs : invalid).push(line);
+  }
+  return { cidrs, invalid };
+}
+
+export function connectSettings(s: UiSettings): ConnectSettings {
+  const { cidrs } = parseCidrs(s.splitCidrs);
+  return {
+    kill_switch: s.killSwitch,
+    allow_lan: s.allowLan,
+    dns_mode: s.strictDns ? "tunnel_strict" : "tunnel",
+    block_ipv6_leaks: s.blockIpv6,
+    auto_reconnect: s.autoReconnect,
+    split_tunnel: { mode: s.splitMode === "off" || cidrs.length === 0 ? "off" : s.splitMode, cidrs },
+    mtu: 0,
+  };
+}

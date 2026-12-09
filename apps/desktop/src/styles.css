@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@import "@patrik/ui/theme.css";
+@source "../../../packages/ui/src";
+
+html, body, #root { height: 100%; }
+body { font-family: var(--font-sans); user-select: none; -webkit-font-smoothing: antialiased; }
+input, textarea, code, pre { user-select: text; }

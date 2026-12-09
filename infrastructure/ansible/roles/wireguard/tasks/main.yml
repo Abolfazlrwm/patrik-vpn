@@ -1,0 +1,29 @@
+# The kernel interface is created here; the node agent sets its private key
+# and peers through netlink (wgctrl). The private key never leaves the node.
+- name: Compute gateway addresses
+  ansible.builtin.set_fact:
+    patrik_gw4: "{{ patrik_tunnel_ipv4_cidr | ansible.utils.ipaddr('1') }}"
+    patrik_gw6: "{{ (patrik_tunnel_ipv6_cidr | ansible.utils.ipaddr('1')) if patrik_tunnel_ipv6_cidr is defined else '' }}"
+
+- name: WireGuard interface unit
+  ansible.builtin.template:
+    src: patrik-wg.service.j2
+    dest: /etc/systemd/system/patrik-wg.service
+    mode: "0644"
+  notify: Restart patrik-wg
+
+- name: nftables policy (NAT, forwarding, default-deny input)
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0600"
+    validate: "nft -c -f %s"
+  notify: Reload nftables
+
+- name: Enable services
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop: [nftables, patrik-wg]

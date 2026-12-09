@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: patrik-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:9091"]
+  # VPN nodes run prometheus-node-exporter bound to their management network
+  # (see infrastructure/ansible). Add them here or via file_sd.
+  - job_name: vpn-nodes
+    file_sd_configs:
+      - files: ["/etc/prometheus/nodes/*.json"]
+        refresh_interval: 1m

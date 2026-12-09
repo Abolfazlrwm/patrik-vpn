@@ -1,0 +1,21 @@
+# Copy to group_vars/vpn_nodes.yml. Secrets belong in ansible-vault.
+patrik_api_url: "https://api.example.com"
+patrik_wan_interface: "eth0"
+patrik_wg_port: 51820
+patrik_ping_port: 51821
+patrik_admin_ssh_cidrs: ["198.51.100.0/24"]
+patrik_dns_upstreams: "https://1.1.1.1/dns-query,https://9.9.9.9/dns-query"
+patrik_node_agent_binary: "../../dist/linux-amd64/patrik-node-agent"   # built by CI / `make dist`
+
+# Obfuscated transport (optional). REALITY keys: `xray x25519`; keep the
+# private key in ansible-vault. Only PUBLIC values are sent to the control plane.
+patrik_xray_enabled: true
+patrik_xray_version: "26.11.9"
+patrik_xray_sha256: "REPLACE_WITH_SHA256_OF_Xray-linux-64.zip_FROM_THE_RELEASE_DGST_FILE"
+patrik_xray_port: 443
+patrik_xray_uuid: "REPLACE_WITH_UUID"            # vault
+patrik_reality_private_key: "REPLACE_IN_VAULT"   # vault
+patrik_reality_public_key: "REPLACE"
+patrik_reality_dest: "www.example.com:443"       # a real TLS site you choose
+patrik_reality_server_names: ["www.example.com"]
+patrik_reality_short_id: "0123456789abcdef"

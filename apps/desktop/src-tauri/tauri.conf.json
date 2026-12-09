@@ -1,0 +1,71 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PATRIK VPN",
+  "version": "0.1.0",
+  "identifier": "com.patrikvpn.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PATRIK VPN",
+        "width": 460,
+        "height": 760,
+        "minWidth": 400,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https:",
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "msi",
+      "dmg",
+      "app",
+      "appimage",
+      "deb"
+    ],
+    "publisher": "PATRIK VPN",
+    "category": "Utility",
+    "shortDescription": "PATRIK VPN desktop client",
+    "longDescription": "WireGuard-based VPN client with kill switch, DNS leak protection and multi-hop. Requires the PATRIK VPN service (patrik-daemon).",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine",
+        "installerHooks": "./windows/hooks.nsh"
+      },
+      "digestAlgorithm": "sha256"
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "nftables",
+          "iproute2",
+          "systemd"
+        ]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "12.0"
+    }
+  },
+  "plugins": {}
+}

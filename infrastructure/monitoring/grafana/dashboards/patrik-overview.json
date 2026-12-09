@@ -1,0 +1,25 @@
+{
+  "title": "PATRIK VPN — Overview",
+  "uid": "patrik-overview",
+  "schemaVersion": 39,
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "panels": [
+    { "id": 1, "type": "stat", "title": "Nodes online", "gridPos": { "x": 0, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "patrik_vpn_nodes{state=\"online\"}" }] },
+    { "id": 2, "type": "stat", "title": "Nodes offline", "gridPos": { "x": 4, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "patrik_vpn_nodes{state=\"offline\"}" }] },
+    { "id": 3, "type": "stat", "title": "Connected peers", "gridPos": { "x": 8, "y": 0, "w": 4, "h": 4 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "patrik_vpn_connected_peers" }] },
+    { "id": 4, "type": "timeseries", "title": "API requests / s by status class", "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "sum by (code) (rate(patrik_http_requests_total[5m]))", "legendFormat": "{{code}}" }] },
+    { "id": 5, "type": "timeseries", "title": "API p95 latency (s)", "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "histogram_quantile(0.95, sum by (le, route) (rate(patrik_http_request_duration_seconds_bucket{route!~\".*node/peers.*\"}[5m])))", "legendFormat": "{{route}}" }] },
+    { "id": 6, "type": "timeseries", "title": "Client connection events / min", "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" }, "targets": [{ "expr": "sum by (event, code) (rate(patrik_client_events_total[5m])) * 60", "legendFormat": "{{event}} {{code}}" }] },
+    { "id": 7, "type": "timeseries", "title": "DB pool", "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+      "datasource": { "uid": "prometheus" }, "targets": [
+        { "expr": "patrik_db_pool_acquired_conns", "legendFormat": "acquired" },
+        { "expr": "patrik_db_pool_total_conns", "legendFormat": "total" } ] }
+  ]
+}

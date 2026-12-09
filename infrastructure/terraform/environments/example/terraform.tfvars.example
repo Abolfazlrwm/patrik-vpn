@@ -1,0 +1,5 @@
+ssh_key_ids = ["123456"]
+admin_cidrs = ["198.51.100.0/24"]
+nodes = {
+  "fra-1" = { location = "fsn1", country_code = "DE" }
+}

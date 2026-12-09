@@ -140,7 +140,7 @@ func Build(ctx context.Context, cfg *config.Config, opts Options) (*App, error) 
 	clientEvents := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "patrik_client_events_total",
 		Help: "Client-reported connection events (aggregate, no identifiers)."}, []string{"event", "code"})
 	jobRuns := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "patrik_job_runs_total", Help: "Background job runs."}, []string{"job", "result"})
-	reg.MustRegister(clientEvents, jobRuns, newDBCollector(pool))
+	reg.MustRegister(clientEvents, jobRuns, newDBCollector(pool), newFleetCollector(pool, cfg.NodeOfflineAfter))
 
 	handler, mux := api.NewHandler(api.Deps{
 		Pool: pool, Redis: a.Redis, Auth: a.Auth, Limiter: limiter, VPN: vpnSvc, Billing: a.Billing,
@@ -211,4 +211,49 @@ func (c *dbCollector) Collect(ch chan<- prometheus.Metric) {
 	ch <- prometheus.MustNewConstMetric(c.idle, prometheus.GaugeValue, float64(s.IdleConns()))
 	ch <- prometheus.MustNewConstMetric(c.total, prometheus.GaugeValue, float64(s.TotalConns()))
 	ch <- prometheus.MustNewConstMetric(c.waitSeconds, prometheus.CounterValue, s.AcquireDuration().Seconds())
+}
+
+// fleetCollector exposes VPN fleet health computed from the database at scrape time.
+type fleetCollector struct {
+	pool         *pgxpool.Pool
+	offlineAfter time.Duration
+	nodes        *prometheus.Desc
+	peers        *prometheus.Desc
+	capacity     *prometheus.Desc
+}
+
+func newFleetCollector(pool *pgxpool.Pool, offlineAfter time.Duration) *fleetCollector {
+	return &fleetCollector{pool: pool, offlineAfter: offlineAfter,
+		nodes:    prometheus.NewDesc("patrik_vpn_nodes", "VPN nodes by state.", []string{"state"}, nil),
+		peers:    prometheus.NewDesc("patrik_vpn_connected_peers", "Peers with a handshake in the last 3 minutes (online nodes).", nil, nil),
+		capacity: prometheus.NewDesc("patrik_vpn_capacity", "Configured peer capacity of online nodes.", nil, nil),
+	}
+}
+
+func (c *fleetCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- c.nodes
+	ch <- c.peers
+	ch <- c.capacity
+}
+
+func (c *fleetCollector) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var online, offline, maintenance, pending, peers, capacity float64
+	err := c.pool.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE status = 'active' AND last_heartbeat_at > now() - make_interval(secs => $1)),
+		count(*) FILTER (WHERE status = 'active' AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= now() - make_interval(secs => $1))),
+		count(*) FILTER (WHERE status = 'maintenance'),
+		count(*) FILTER (WHERE status = 'pending'),
+		coalesce(sum(active_peers) FILTER (WHERE status = 'active' AND last_heartbeat_at > now() - make_interval(secs => $1)), 0),
+		coalesce(sum(capacity) FILTER (WHERE status = 'active' AND last_heartbeat_at > now() - make_interval(secs => $1)), 0)
+		FROM vpn_nodes`, c.offlineAfter.Seconds()).Scan(&online, &offline, &maintenance, &pending, &peers, &capacity)
+	if err != nil {
+		return
+	}
+	for state, v := range map[string]float64{"online": online, "offline": offline, "maintenance": maintenance, "pending": pending} {
+		ch <- prometheus.MustNewConstMetric(c.nodes, prometheus.GaugeValue, v, state)
+	}
+	ch <- prometheus.MustNewConstMetric(c.peers, prometheus.GaugeValue, peers)
+	ch <- prometheus.MustNewConstMetric(c.capacity, prometheus.GaugeValue, capacity)
 }

@@ -43,6 +43,7 @@ export const fa: Messages = {
     none: "هیچ",
     optional: "اختیاری",
     required: "الزامی",
+    settings: "تنظیمات",
   },
   state: {
     disconnected: "قطع",
@@ -205,5 +206,9 @@ export const fa: Messages = {
     localCounters: "اندازه‌گیری‌شده به‌صورت محلی از دستگاه WireGuard",
     measured: "زمان اتصال TCP",
     noServers: "اکنون سروری در دسترس نیست.",
+    autoReconnect: "اتصال دوبارهٔ خودکار",
+    appliesNextConnection: "تغییرات در اتصال بعدی اعمال می‌شوند.",
+    rotateKey: "تعویض کلید دستگاه",
+    rotateKeyHint: "کلید WireGuard جدیدی روی همین دستگاه ساخته و ثبت می‌شود. تونل‌های فعال باید دوباره وصل شوند.",
   },
 };

@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/dist
+**/target
+.git
+.cache
+.toolchains
+.scratch
+.env
+.env.*
+!.env.example
+apps/android
+apps/desktop/src-tauri
+**/*.test

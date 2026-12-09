@@ -1,0 +1,49 @@
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [nftables, wireguard-tools, unattended-upgrades, unzip, ca-certificates, prometheus-node-exporter]
+    update_cache: true
+    state: present
+
+- name: Enable automatic security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: Kernel settings for routing and hardening
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-patrik.conf
+    reload: true
+  loop:
+    - { key: net.ipv4.ip_forward, value: "1" }
+    - { key: net.ipv6.conf.all.forwarding, value: "1" }
+    - { key: net.ipv4.conf.all.rp_filter, value: "1" }
+    - { key: net.ipv4.conf.all.accept_redirects, value: "0" }
+    - { key: net.ipv6.conf.all.accept_redirects, value: "0" }
+    - { key: net.ipv4.conf.all.send_redirects, value: "0" }
+    - { key: net.core.default_qdisc, value: "fq" }
+    - { key: net.ipv4.tcp_congestion_control, value: "bbr" }
+
+- name: Disable SSH password authentication
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/90-patrik.conf
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin prohibit-password
+      KbdInteractiveAuthentication no
+    mode: "0644"
+  notify: Restart ssh
+
+- name: Disable persistent journal of network services (no connection logs)
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/90-patrik.conf
+    content: |
+      [Journal]
+      Storage=volatile
+      RuntimeMaxUse=64M
+    mode: "0644"
+  notify: Restart journald
