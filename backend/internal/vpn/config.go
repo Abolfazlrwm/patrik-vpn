@@ -22,10 +22,10 @@ import (
 )
 
 const (
-	defaultMTU      = 1380
+	defaultMTU       = 1380
 	multihopInnerMTU = 1300
-	keepalive       = 25
-	healthName      = "health.patrik.internal."
+	keepalive        = 25
+	healthName       = "health.patrik.internal."
 )
 
 var errSubnetFull = httpx.NewError(http.StatusServiceUnavailable, "server_full", "this server has no free tunnel addresses")
@@ -55,18 +55,18 @@ type ConfigRequest struct {
 }
 
 type nodeInfo struct {
-	id                       uuid.UUID
-	serverID                 uuid.UUID
-	serverName, country, city string
-	serverTier               string
+	id                          uuid.UUID
+	serverID                    uuid.UUID
+	serverName, country, city   string
+	serverTier                  string
 	multihopEntry, multihopExit bool
-	publicIPv4               string
-	wgPort, relayPort        int
-	wgPublicKey              string
-	subnet4                  netip.Prefix
-	subnet6                  *netip.Prefix
-	protoPort                int
-	protoParams              json.RawMessage
+	publicIPv4                  string
+	wgPort, relayPort           int
+	wgPublicKey                 string
+	subnet4                     netip.Prefix
+	subnet6                     *netip.Prefix
+	protoPort                   int
+	protoParams                 json.RawMessage
 }
 
 // IssueConfig issues (or re-issues) the tunnel configuration of a device for

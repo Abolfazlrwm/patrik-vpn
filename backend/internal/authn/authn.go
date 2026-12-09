@@ -70,7 +70,9 @@ func MustPrincipal(r *http.Request) *Principal {
 }
 
 // WithMeta stores request metadata in ctx.
-func WithMeta(ctx context.Context, m Meta) context.Context { return context.WithValue(ctx, metaKey{}, m) }
+func WithMeta(ctx context.Context, m Meta) context.Context {
+	return context.WithValue(ctx, metaKey{}, m)
+}
 
 // MetaFrom returns request metadata (zero value if absent).
 func MetaFrom(ctx context.Context) Meta {

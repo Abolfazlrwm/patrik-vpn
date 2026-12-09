@@ -105,6 +105,17 @@ func (p *Peers) BumpUserNodes(ctx context.Context, tx store.DBTX, userID uuid.UU
 	return ids, err
 }
 
+// BumpEntryNodes re-syncs every multi-hop entry node; their relay lists are
+// derived from the set of active exit nodes, which just changed.
+func (p *Peers) BumpEntryNodes(ctx context.Context, tx store.DBTX) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `UPDATE vpn_nodes SET peer_version = peer_version + 1, updated_at = now()
+		WHERE server_id IN (SELECT id FROM vpn_servers WHERE multihop_entry) RETURNING id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
 func uniq(ids []uuid.UUID) []uuid.UUID {
 	seen := map[uuid.UUID]bool{}
 	out := ids[:0]

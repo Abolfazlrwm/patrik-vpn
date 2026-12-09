@@ -52,12 +52,12 @@ func TestVerifyRejectsMalformedAndAbusiveHashes(t *testing.T) {
 
 func TestPasswordPolicy(t *testing.T) {
 	cases := map[string]bool{
-		"short":                 false,
-		"1234567890":            false, // common
-		"aaaaaaaaaaaa":          false, // repetitive
-		"alice.smith-2025!":     false, // contains e-mail local part
-		"Tr0ub4dor&3-extended":  true,
-		"a long passphrase ok?": true,
+		"short":                  false,
+		"1234567890":             false, // common
+		"aaaaaaaaaaaa":           false, // repetitive
+		"alice.smith-2025!":      false, // contains e-mail local part
+		"Tr0ub4dor&3-extended":   true,
+		"a long passphrase ok?":  true,
 		strings.Repeat("x", 129): false,
 	}
 	for pw, want := range cases {

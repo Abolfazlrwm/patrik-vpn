@@ -13,19 +13,19 @@ import (
 
 // Entitlements of a user right now.
 type Entitlements struct {
-	PlanID          string     `json:"plan_id"`
-	PlanName        string     `json:"plan_name"`
-	Tier            string     `json:"tier"`
-	DeviceLimit     int        `json:"device_limit"`
-	DataLimitBytes  *int64     `json:"data_limit_bytes"`
-	UsedBytes       int64      `json:"used_bytes"`
-	Multihop        bool       `json:"multihop"`
-	Obfuscation     bool       `json:"obfuscation"`
-	ActiveDevices   int        `json:"active_devices"`
-	PeriodEnd       *time.Time `json:"period_end"`
-	SubscriptionID  uuid.UUID  `json:"subscription_id"`
-	Status          string     `json:"status"`
-	CancelAtPeriodEnd bool     `json:"cancel_at_period_end"`
+	PlanID            string     `json:"plan_id"`
+	PlanName          string     `json:"plan_name"`
+	Tier              string     `json:"tier"`
+	DeviceLimit       int        `json:"device_limit"`
+	DataLimitBytes    *int64     `json:"data_limit_bytes"`
+	UsedBytes         int64      `json:"used_bytes"`
+	Multihop          bool       `json:"multihop"`
+	Obfuscation       bool       `json:"obfuscation"`
+	ActiveDevices     int        `json:"active_devices"`
+	PeriodEnd         *time.Time `json:"period_end"`
+	SubscriptionID    uuid.UUID  `json:"subscription_id"`
+	Status            string     `json:"status"`
+	CancelAtPeriodEnd bool       `json:"cancel_at_period_end"`
 }
 
 // OverDataLimit reports whether the monthly data allowance is exhausted.

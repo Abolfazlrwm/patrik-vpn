@@ -31,21 +31,21 @@ func OpenAPISpec() []byte { return openAPISpec }
 
 // Deps are the assembled services.
 type Deps struct {
-	Pool           *pgxpool.Pool
-	Redis          redis.UniversalClient
-	Auth           *auth.Service
-	Cookie         auth.CookieConfig
-	Limiter        ratelimit.Limiter
-	VPN            *vpn.Service
-	Billing        *billing.Service
-	Nodes          *nodes.Handler
-	Devices        *devices.Handler
-	Admin          *admin.Handler
-	Account        *account.Handler
-	Metrics        *Metrics
-	IPResolver     netutil.ClientIPResolver
-	CORSOrigins    []string
-	HSTS           bool
+	Pool        *pgxpool.Pool
+	Redis       redis.UniversalClient
+	Auth        *auth.Service
+	Cookie      auth.CookieConfig
+	Limiter     ratelimit.Limiter
+	VPN         *vpn.Service
+	Billing     *billing.Service
+	Nodes       *nodes.Handler
+	Devices     *devices.Handler
+	Admin       *admin.Handler
+	Account     *account.Handler
+	Metrics     *Metrics
+	IPResolver  netutil.ClientIPResolver
+	CORSOrigins []string
+	HSTS        bool
 }
 
 // NewHandler builds the complete HTTP handler.

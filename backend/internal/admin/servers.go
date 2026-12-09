@@ -304,7 +304,7 @@ func (h *Handler) createNode(w http.ResponseWriter, r *http.Request) {
 	h.Catalog.Invalidate()
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "enrollment_token": enrollment,
 		"enrollment_expires_at": time.Now().Add(enrollmentTTL).UTC(),
-		"note": "The enrollment token is shown once. Provide it to the node agent (PATRIK_NODE_ENROLLMENT_TOKEN)."})
+		"note":                  "The enrollment token is shown once. Provide it to the node agent (PATRIK_NODE_ENROLLMENT_TOKEN)."})
 }
 
 func (h *Handler) updateNode(w http.ResponseWriter, r *http.Request) {
@@ -333,6 +333,7 @@ func (h *Handler) updateNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var entry []uuid.UUID
 	err = store.WithTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE vpn_nodes SET status = coalesce($2, status), capacity = coalesce($3, capacity), updated_at = now()
 			WHERE id = $1 AND (status <> 'pending' OR $2 IS NULL)`, id, req.Status, req.Capacity)
@@ -342,12 +343,16 @@ func (h *Handler) updateNode(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return httpx.Conflict("invalid_state", "node not found or not yet enrolled")
 		}
+		if entry, err = h.Peers.BumpEntryNodes(ctx, tx); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, "node.update", "node", id.String(), map[string]any{"status": req.Status, "capacity": req.Capacity})
 	})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	h.Peers.Notify(ctx, entry)
 	h.Catalog.Invalidate()
 	httpx.NoContent(w)
 }
@@ -360,6 +365,7 @@ func (h *Handler) reenroll(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	enrollment := tokens.New(tokens.PrefixEnrollment)
+	var entry []uuid.UUID
 	err = store.WithTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		// Re-enrollment invalidates the old credential immediately.
 		tag, err := tx.Exec(ctx, `UPDATE vpn_nodes SET enrollment_token_hash = $2, enrollment_expires_at = $3, credential_hash = NULL,
@@ -370,12 +376,16 @@ func (h *Handler) reenroll(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return httpx.ErrNotFound
 		}
+		if entry, err = h.Peers.BumpEntryNodes(ctx, tx); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, "node.reenroll", "node", id.String(), nil)
 	})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	h.Peers.Notify(ctx, entry)
 	h.Catalog.Invalidate()
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"enrollment_token": enrollment, "enrollment_expires_at": time.Now().Add(enrollmentTTL).UTC()})
 }
@@ -387,6 +397,7 @@ func (h *Handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var entry []uuid.UUID
 	err = store.WithTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `DELETE FROM vpn_nodes WHERE id = $1`, id)
 		if err != nil {
@@ -395,13 +406,16 @@ func (h *Handler) deleteNode(w http.ResponseWriter, r *http.Request) {
 		if tag.RowsAffected() == 0 {
 			return httpx.ErrNotFound
 		}
+		if entry, err = h.Peers.BumpEntryNodes(ctx, tx); err != nil {
+			return err
+		}
 		return audit.Log(ctx, tx, "node.delete", "node", id.String(), nil)
 	})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	h.Peers.Notify(ctx, entry)
 	h.Catalog.Invalidate()
 	httpx.NoContent(w)
 }
-

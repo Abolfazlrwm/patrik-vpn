@@ -58,9 +58,9 @@ type RoutingPolicy struct {
 
 // SplitTunnel documents what each platform supports.
 type SplitTunnel struct {
-	CIDRMaxEntries int                 `json:"cidr_max_entries"`
-	AppBased       map[string]bool     `json:"app_based"`
-	Notes          map[string]string   `json:"notes"`
+	CIDRMaxEntries int               `json:"cidr_max_entries"`
+	AppBased       map[string]bool   `json:"app_based"`
+	Notes          map[string]string `json:"notes"`
 }
 
 // Policy returns the routing policy.

@@ -91,16 +91,16 @@ func (c *Catalog) load(ctx context.Context) ([]Server, error) {
 	now := time.Now()
 	for rows.Next() {
 		var (
-			s                      Server
-			srvStatus              string
-			nodeID                 *uuid.UUID
-			nodeStatus             *string
-			hb                     *time.Time
-			load                   *float32
-			peers, capacity        *int
-			ip                     *string
-			pingPort               *int
-			protocols              []string
+			s               Server
+			srvStatus       string
+			nodeID          *uuid.UUID
+			nodeStatus      *string
+			hb              *time.Time
+			load            *float32
+			peers, capacity *int
+			ip              *string
+			pingPort        *int
+			protocols       []string
 		)
 		if err := rows.Scan(&s.ID, &s.Name, &s.CountryCode, &s.City, &s.Region, &s.Tier, &srvStatus, &s.MultihopEntry, &s.MultihopExit,
 			&s.Latitude, &s.Longitude, &nodeID, &nodeStatus, &hb, &load, &peers, &capacity, &ip, &pingPort, &protocols); err != nil {

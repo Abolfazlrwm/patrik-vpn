@@ -82,9 +82,9 @@ type EnrollRequest struct {
 
 // ProtocolOffer advertises an obfuscated transport and its PUBLIC parameters.
 type ProtocolOffer struct {
-	ID     string            `json:"id"`
-	Port   int               `json:"port"`
-	Params map[string]any    `json:"params"`
+	ID     string         `json:"id"`
+	Port   int            `json:"port"`
+	Params map[string]any `json:"params"`
 }
 
 // EnrollResponse returns the node identity and long-lived credential.
@@ -131,6 +131,7 @@ func (h *Handler) enroll(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cred := tokens.New(tokens.PrefixNode)
 	var resp EnrollResponse
+	var entryNodes []uuid.UUID
 	err := store.WithTx(ctx, h.Pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `UPDATE vpn_nodes SET wg_public_key = $2, credential_hash = $3, enrollment_token_hash = NULL,
 			enrollment_expires_at = NULL, agent_version = $4, ping_port = $5, status = 'active', updated_at = now()
@@ -158,12 +159,15 @@ func (h *Handler) enroll(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return nil
+		// A new exit node changes the relay set of every entry node.
+		entryNodes, err = h.Peers.BumpEntryNodes(ctx, tx)
+		return err
 	})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	h.Peers.Notify(ctx, entryNodes)
 	resp.Credential = cred
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }

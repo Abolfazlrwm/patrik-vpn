@@ -340,7 +340,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		"usage":           `SELECT period_start, rx_bytes, tx_bytes FROM user_usage WHERE user_id = $1`,
 		"support_tickets": `SELECT t.number, t.subject, t.status, t.created_at, m.body, m.created_at AS message_at FROM support_tickets t
 		                    LEFT JOIN support_messages m ON m.ticket_id = t.id AND NOT m.internal WHERE t.user_id = $1`,
-		"notifications":   `SELECT kind, title, body, created_at, read_at FROM notifications WHERE user_id = $1`,
+		"notifications": `SELECT kind, title, body, created_at, read_at FROM notifications WHERE user_id = $1`,
 	}
 	for name, sql := range sections {
 		if result[name], err = collect(sql); err != nil {

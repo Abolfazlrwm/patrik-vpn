@@ -107,4 +107,6 @@ func (r *Redis) Publish(ctx context.Context, nodeIDs ...uuid.UUID) {
 }
 
 // Subscribe implements Broker.
-func (r *Redis) Subscribe(nodeID uuid.UUID) (<-chan struct{}, func()) { return r.local.Subscribe(nodeID) }
+func (r *Redis) Subscribe(nodeID uuid.UUID) (<-chan struct{}, func()) {
+	return r.local.Subscribe(nodeID)
+}

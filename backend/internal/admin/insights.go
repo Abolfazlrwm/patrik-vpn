@@ -19,21 +19,21 @@ import (
 func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var o struct {
-		UsersTotal          int64 `json:"users_total"`
-		UsersNew7d          int64 `json:"users_new_7d"`
-		PremiumActive       int64 `json:"active_premium_subscriptions"`
-		ActiveDevices       int64 `json:"active_devices"`
-		DevicesSeen24h      int64 `json:"devices_seen_24h"`
-		NodesOnline         int64 `json:"nodes_online"`
-		NodesOffline        int64 `json:"nodes_offline"`
-		NodesMaintenance    int64 `json:"nodes_maintenance"`
-		NodesPending        int64 `json:"nodes_pending"`
-		ConnectedPeers      int64 `json:"connected_peers"`
-		Traffic24hRx        int64 `json:"traffic_24h_rx_bytes"`
-		Traffic24hTx        int64 `json:"traffic_24h_tx_bytes"`
-		OpenTickets         int64 `json:"open_tickets"`
-		FailedLogins24h     int64 `json:"failed_logins_24h"`
-		OpenAlerts          int64 `json:"open_alerts"`
+		UsersTotal       int64 `json:"users_total"`
+		UsersNew7d       int64 `json:"users_new_7d"`
+		PremiumActive    int64 `json:"active_premium_subscriptions"`
+		ActiveDevices    int64 `json:"active_devices"`
+		DevicesSeen24h   int64 `json:"devices_seen_24h"`
+		NodesOnline      int64 `json:"nodes_online"`
+		NodesOffline     int64 `json:"nodes_offline"`
+		NodesMaintenance int64 `json:"nodes_maintenance"`
+		NodesPending     int64 `json:"nodes_pending"`
+		ConnectedPeers   int64 `json:"connected_peers"`
+		Traffic24hRx     int64 `json:"traffic_24h_rx_bytes"`
+		Traffic24hTx     int64 `json:"traffic_24h_tx_bytes"`
+		OpenTickets      int64 `json:"open_tickets"`
+		FailedLogins24h  int64 `json:"failed_logins_24h"`
+		OpenAlerts       int64 `json:"open_alerts"`
 	}
 	err := h.Pool.QueryRow(ctx, `SELECT
 		(SELECT count(*) FROM users WHERE status <> 'deleted'),
