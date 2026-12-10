@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI only: installs patrik-daemon.exe as the "PatrikVPN" Windows service with
+  native Windows Installer tables (ServiceInstall / ServiceControl /
+  MsiServiceConfig), so install, upgrade,
+  repair, rollback and uninstall stop/start/remove the service without custom
+  actions. The settings mirror `patrik-daemon install` (service_windows.go):
+  automatic start, LocalSystem, unrestricted service SID (the WFP kill switch
+  permits the service by its SID). Restart-on-failure actions are applied by
+  the service itself at start (WiX 3 writes MsiServiceConfigFailureActions rows
+  that fail validation, ICE102).
+
+  Used by tauri.msi.conf.json, which also removes the daemon from the generic
+  bundle resources so the file is installed exactly once, by this component.
+  The NSIS installer keeps using windows/hooks.nsh.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <!-- The GUID must stay constant across releases (component rules). -->
+      <Component Id="PatrikDaemonService" Guid="{77F56545-2B1E-4FD6-8BC0-3F829BA1ADED}">
+        <File Id="PatrikDaemonExe" Name="patrik-daemon.exe" KeyPath="yes" Checksum="yes"
+              Source="$(sys.SOURCEFILEDIR)..\binaries\patrik-daemon.exe" />
+        <ServiceInstall Id="PatrikVPNServiceInstall"
+                        Name="PatrikVPN"
+                        DisplayName="PATRIK VPN Service"
+                        Description="Manages PATRIK VPN tunnels, firewall (kill switch) and DNS."
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Account="LocalSystem"
+                        Vital="yes">
+          <ServiceConfig ServiceSid="unrestricted" OnInstall="yes" OnReinstall="yes" />
+        </ServiceInstall>
+        <!-- Start after install; stop before upgrade/uninstall; remove on uninstall. -->
+        <ServiceControl Id="PatrikVPNServiceControl" Name="PatrikVPN"
+                        Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

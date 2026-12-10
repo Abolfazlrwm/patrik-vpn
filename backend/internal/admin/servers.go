@@ -335,8 +335,10 @@ func (h *Handler) updateNode(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var entry []uuid.UUID
 	err = store.WithTx(ctx, h.Pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE vpn_nodes SET status = coalesce($2, status), capacity = coalesce($3, capacity), updated_at = now()
-			WHERE id = $1 AND (status <> 'pending' OR $2 IS NULL)`, id, req.Status, req.Capacity)
+		// Explicit casts: PostgreSQL analyses the WHERE clause before SET, so an
+		// untyped "$2 IS NULL" failed to prepare (every PATCH returned 500).
+		tag, err := tx.Exec(ctx, `UPDATE vpn_nodes SET status = coalesce($2::text, status), capacity = coalesce($3::integer, capacity), updated_at = now()
+			WHERE id = $1 AND (status <> 'pending' OR $2::text IS NULL)`, id, req.Status, req.Capacity)
 		if err != nil {
 			return err
 		}

@@ -4,6 +4,42 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+Verification and hardening session (2026-12-10, session 2). Everything below was found or verified
+with the tests named in TASKS.md; nothing here has been released.
+
+### Added
+- **Linux platform lab** (`tests/linuxlab`, privileged containers, kernel WireGuard nodes, real API):
+  handshake-gated connect, nftables kill switch, DNS and IPv6 leak captures, outage → fail-over,
+  `kill -9` crash recovery, full cleanup; CI job `linux-lab`.
+- **Local staging journey** with Mailpit (STARTTLS) e-mail verification, MFA, real tunnel, device
+  revocation and a `pg_dump`/`pg_restore` drill.
+- **OpenVPN lab** against a real OpenVPN 2.6 server with a runtime test PKI.
+- **MSI service installation:** WiX component (`windows/service.wxs`) with ServiceInstall/
+  ServiceControl/MsiServiceConfig; `scripts/inspect-msi.ps1` checks the tables without installing.
+- **Signed in-app updates** (tauri-plugin-updater, minisign; enabled by build-time key and endpoint)
+  with tests for genuine, tampered, foreign-key, replayed and unversioned artefacts; Settings → Updates.
+- `scripts/verify-windows-elevated.ps1` + `TestWindowsHost` for an operator-run Windows check
+  (service, WFP kill switch, DNS/IPv6, outage, crash window, cleanup, uninstall).
+- Authorization matrix over all 88 operations × 7 principals, cross-user (IDOR) tests, hostile
+  request bodies, Redis fan-out across two API replicas, six Go fuzz targets.
+- k6 load test (`scripts/perf-api.ps1`) and docs/PERFORMANCE.md.
+
+### Fixed
+- Linux: DNS required systemd-resolved; stale policy rules after a crash; LAN traffic bypassed the
+  tunnel with "Allow LAN" off (wg-quick `suppress_prefixlength` rule).
+- API: UUIDs were serialised as byte arrays in admin map responses; `PATCH /v1/admin/nodes/{id}`
+  failed with 500 on every call (untyped SQL parameter); JSON bodies without a Content-Type were
+  accepted (now 415, defence in depth against cross-site simple requests).
+- OpenVPN: no reconnection after a server outage (management hold not released); status kept
+  reporting CONNECTED after OpenVPN exited; certificate errors hidden behind later TLS noise;
+  **profile sanitiser bypass** — quoted/escaped/BOM-prefixed directive names (`"up"`, `u\p`,
+  `'plugin'`) and inline tags with trailing text passed the deny list.
+- DNS: malformed upstream addresses were accepted until the first query.
+- Windows service: `patrik-daemon install` failed on upgrades ("already exists") and NSIS did not
+  stop the running service before replacing its binary; crash restart now immediate (0 s) because
+  the WFP filters of the kill switch end with the process.
+- Engine: faster dead-peer detection (traffic-stall trigger) shortens outage → fail-over.
+
 ## [0.1.0] — 2026-12-10 (pre-release, not published)
 
 First integrated version of the PATRIK VPN ecosystem.

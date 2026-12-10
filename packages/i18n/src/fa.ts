@@ -210,5 +210,13 @@ export const fa: Messages = {
     appliesNextConnection: "تغییرات در اتصال بعدی اعمال می‌شوند.",
     rotateKey: "تعویض کلید دستگاه",
     rotateKeyHint: "کلید WireGuard جدیدی روی همین دستگاه ساخته و ثبت می‌شود. تونل‌های فعال باید دوباره وصل شوند.",
+    updates: "به‌روزرسانی",
+    checkUpdates: "بررسی به‌روزرسانی",
+    upToDate: "آخرین نسخه را دارید",
+    updateAvailable: "نسخهٔ {version} در دسترس است",
+    installUpdate: "نصب و راه‌اندازی دوباره",
+    updatesDisabled: "به‌روزرسانی خودکار در این نسخه فعال نیست. نسخه‌های جدید را از وب‌سایت دریافت کنید.",
+    updateVerified: "به‌روزرسانی‌ها فقط پس از تأیید امضا نصب می‌شوند.",
+    currentVersion: "نسخهٔ فعلی",
   },
 };

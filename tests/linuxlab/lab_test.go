@@ -61,6 +61,9 @@ type lab struct {
 	apiURL  string
 	ipv6    bool
 	started time.Time
+	// publishWG publishes node i's WireGuard port on 127.0.0.1:51820+i/udp
+	// (used by the Windows host verification).
+	publishWG bool
 }
 
 type node struct {
@@ -467,6 +470,9 @@ func (l *lab) addNode(ops string, i int) node {
 		args = append(args, "--ip6", fmt.Sprintf("fd00:7a:7a::%d", 20+i), "--sysctl", "net.ipv6.conf.all.disable_ipv6=0", "--sysctl", "net.ipv6.conf.all.forwarding=1")
 	} else {
 		args = append(args, "-e", "GW6=")
+	}
+	if l.publishWG {
+		args = append(args, "-p", fmt.Sprintf("127.0.0.1:%d:51820/udp", 51820+i))
 	}
 	args = append(args, "--entrypoint", "/bin/sh", image, "/lab/node-entry.sh")
 	l.mustDocker(args...)

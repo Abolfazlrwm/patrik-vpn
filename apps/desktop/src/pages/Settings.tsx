@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { describeError, type PrivacyMode, type Protocol } from "@patrik/api-client";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { countryName, flag, messages } from "@patrik/i18n";
-import { Alert, Card, Field, Select, Switch, TextArea, useToast } from "@patrik/ui";
-import { daemonApi, isTauri } from "../lib/native";
+import { Alert, Button, Card, Field, Select, Switch, TextArea, useToast } from "@patrik/ui";
+import { daemonApi, isTauri, updates, type UpdateStatus } from "../lib/native";
 import { useSession } from "../lib/session";
 import { applyMode, parseCidrs, type UiSettings } from "../lib/settings";
 import type { Vpn } from "../lib/useVpn";
@@ -17,6 +17,8 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
   const [autostart, setAutostart] = useState(false);
   const [autoConnect, setAutoConnect] = useState(false);
   const [alwaysRequire, setAlwaysRequire] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateStatus | null>(null);
+  const [updateBusy, setUpdateBusy] = useState<"check" | "install" | null>(null);
   const caps = vpn.caps?.capabilities;
   const connected = vpn.status?.state === "connected";
 
@@ -29,6 +31,29 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
       setAlwaysRequire(s.always_require_vpn);
     }).catch(() => undefined);
   }, [client]);
+
+  const checkUpdates = async () => {
+    setUpdateBusy("check");
+    try {
+      setUpdateInfo(await updates.check());
+    } catch (e) {
+      toast("danger", describeError(e));
+    } finally {
+      setUpdateBusy(null);
+    }
+  };
+
+  const installUpdate = async () => {
+    setUpdateBusy("install");
+    try {
+      // On success the app restarts into the new version.
+      if (!(await updates.install())) setUpdateInfo((u) => (u ? { ...u, available: null } : u));
+    } catch (e) {
+      toast("danger", describeError(e));
+    } finally {
+      setUpdateBusy(null);
+    }
+  };
 
   const saveDaemon = async (s: { auto_connect: boolean; always_require_vpn: boolean }) => {
     try {
@@ -136,6 +161,32 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
             </Select>
           </Field>
         </div>
+      </Card>
+
+      <Card title={m.vpn.updates}>
+        {updateInfo && !updateInfo.enabled ? (
+          <p className="text-sm text-muted">{m.vpn.updatesDisabled}</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className="text-xs text-muted">{m.vpn.updateVerified}</p>
+            {updateInfo?.enabled && (
+              <p className="text-sm" aria-live="polite">
+                {m.vpn.currentVersion}: <span dir="ltr">{updateInfo.current_version}</span> ·{" "}
+                {updateInfo.available ? m.vpn.updateAvailable.replace("{version}", updateInfo.available.version) : m.vpn.upToDate}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" loading={updateBusy === "check"} disabled={updateBusy !== null || !isTauri()} onClick={checkUpdates}>
+                {m.vpn.checkUpdates}
+              </Button>
+              {updateInfo?.available && (
+                <Button loading={updateBusy === "install"} disabled={updateBusy !== null} onClick={installUpdate}>
+                  {m.vpn.installUpdate}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );

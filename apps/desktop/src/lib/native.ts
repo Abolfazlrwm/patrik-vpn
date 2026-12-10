@@ -56,6 +56,22 @@ export const secrets = {
   },
 };
 
+export interface UpdateStatus {
+  enabled: boolean;
+  current_version: string;
+  available: { version: string; notes: string | null; date: string | null } | null;
+}
+
+/** Signed in-app updates (verified by the Rust side before installing). */
+export const updates = {
+  check: async (): Promise<UpdateStatus> => {
+    if (!isTauri()) return { enabled: false, current_version: "", available: null };
+    return invoke<UpdateStatus>("update_check");
+  },
+  /** Resolves false when there is nothing to install; on success the app restarts. */
+  install: async (): Promise<boolean> => invoke<boolean>("update_install"),
+};
+
 /** Updates the tray icon tooltip/menu with the connection state. */
 export async function setTrayState(state: string, server?: string): Promise<void> {
   if (isTauri()) await invoke("set_tray_state", { state, server: server ?? null }).catch(() => undefined);

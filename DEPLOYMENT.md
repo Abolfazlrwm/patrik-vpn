@@ -173,13 +173,15 @@ TOTP code (encrypted MFA secret decrypted with the same `PATRIK_DATA_KEYS`). Evi
 
 | Platform | Build | Signing |
 | --- | --- | --- |
-| Windows | `pnpm tauri build` in `apps/desktop` (NSIS installer registers the daemon service; MSI does not yet) | Authenticode certificate via `TAURI_SIGNING_*`/signtool in CI |
+| Windows | `scripts/build-desktop.ps1` (NSIS registers the service from its hooks; the MSI installs it natively via `windows/service.wxs` — see docs/RELEASING.md) | Authenticode certificate (signtool) in CI — not available here |
 | macOS | `pnpm tauri build` on macOS (DMG) | Developer ID + notarisation (`APPLE_*` secrets) |
 | Linux | `pnpm tauri build` (AppImage, DEB) | Optional GPG signature of the artefacts |
 | Android | `./gradlew bundleRelease assembleRelease` | `apps/android/keystore.properties` (not committed) with the upload key; Play App Signing |
 
 Publish SHA-256 checksums with every release (CI job `checksums` produces `SHA256SUMS.txt` on tags).
-Signed in-app update verification is not implemented yet (see ROADMAP.md).
+Signed in-app updates (tauri-plugin-updater, minisign) are compiled in when `PATRIK_UPDATER_PUBKEY` and
+`PATRIK_UPDATER_ENDPOINT` are set at build time; key creation and the update manifest are described in
+docs/RELEASING.md. No production key or update host exists yet.
 
 ## 8. What was verified
 

@@ -22,6 +22,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent", "crypto-rust"] }
 ureq = { version = "2", default-features = false }
+tauri-plugin-updater = "2"
+url = "2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["tray-icon", "test"] }
+minisign = "0.7"
+base64 = "0.22"
 
 [profile.release]
 codegen-units = 1

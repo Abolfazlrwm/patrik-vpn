@@ -7,6 +7,18 @@
   no large image builds, keep C: >= 6 GB).
 - `.agent/master-prompt.md` absent → session-2 prompt + repo docs are authoritative.
 
+### Checkpoint 2026-12-10T04:08Z (~85 min into session 2)
+- Baseline green (Go 53 tests/12 pkgs, vet + staticcheck clean, TS 6 typechecks + 17 tests, Rust 1 test).
+- **P1 done** — commits `3580179` (Linux platform lab: kernel WireGuard nodes, nftables kill switch, DNS, IPv6,
+  fail-over, crash recovery, cleanup — 8/8 PASS; 5 bugs fixed), `a738dfe` (OpenVPN library verified against a real
+  OpenVPN 2.6 server — 6/6 PASS; 5 bugs fixed), `6af2fd3` (local staging journey with Mailpit STARTTLS, MFA, real tunnel,
+  revoke, pg_dump/pg_restore drill — 7/7 PASS; CI privileged Linux lab job).
+- Docker mode CONSTRAINED (C: 8–9.5 GB free, fluctuating; machine heavily loaded, ~2.3 GB RAM free; PowerShell
+  commands occasionally time out — use exec_command/python).
+- Next: P3 release chain (MSI ServiceInstall fragment + table inspection, Tauri updater with throwaway key + tamper
+  test, elevated Windows verification script), then P4 (Redis fan-out, authz matrix/IDOR, abuse, fuzz, scanners),
+  P2 Android emulator (check accel; heavy), P5 perf, P6 Playwright/axe, P8 final QA.
+
 _Last checkpoint: 2026-12-10 ~02:05Z (mission start 2026-12-09 21:26Z; ~4.7 h wall-clock elapsed)._
 
 ## Phase

@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "resources": {
+      "binaries/patrik-daemon.exe": null
+    },
+    "windows": {
+      "wix": {
+        "fragmentPaths": ["windows/service.wxs"],
+        "componentRefs": ["PatrikDaemonService"]
+      }
+    }
+  }
+}

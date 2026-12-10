@@ -4,7 +4,7 @@ openapi: "3.1.0"
 info:
   title: PATRIK VPN API
   version: "0.1.0"
-  description: "Control-plane API for PATRIK VPN clients (web, desktop, Android), the admin console and VPN node agents.\n\nAll bodies are JSON (max 1 MiB → 413 `body_too_large`; other content types → 415 `unsupported_media_type`; unknown fields rejected → 400 `invalid_json`). Errors use the `Error` envelope with a stable `code`. Rate-limited operations carry `x-rate-limit` (bucket name) and answer 429 with `Retry-After`. Staff operations list the RBAC permission in `x-required-permission`. Every request gets an `X-Request-ID` response header for support correlation."
+  description: "Control-plane API for PATRIK VPN clients (web, desktop, Android), the admin console and VPN node agents.\n\nAll bodies are JSON sent with `Content-Type: application/json` (max 1 MiB → 413 `body_too_large`; a missing or other content type → 415 `unsupported_media_type`; unknown fields rejected → 400 `invalid_json`). Errors use the `Error` envelope with a stable `code`. Rate-limited operations carry `x-rate-limit` (bucket name) and answer 429 with `Retry-After`. Staff operations list the RBAC permission in `x-required-permission`. Every request gets an `X-Request-ID` response header for support correlation."
   license:
     name: Proprietary
 servers:

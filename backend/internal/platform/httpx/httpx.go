@@ -77,8 +77,11 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 
 // DecodeJSON strictly decodes a single JSON object into dst.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	// A body without a Content-Type is refused too: browsers send such
+	// requests cross-origin without a CORS preflight (e.g. a fetch() of a
+	// Blob), so accepting them would weaken the CSRF defences of cookie flows.
 	ct := r.Header.Get("Content-Type")
-	if ct != "" && !strings.HasPrefix(strings.ToLower(ct), "application/json") {
+	if (ct == "" && r.ContentLength != 0) || (ct != "" && !strings.HasPrefix(strings.ToLower(ct), "application/json")) {
 		return NewError(http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)

@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,21 +38,35 @@ type Upstream struct {
 // ParseUpstream accepts "udp://ip:53", "tcp://ip:53", "tls://ip:853#name",
 // "https://host/dns-query" or a bare "ip:port"/"ip" (UDP).
 func ParseUpstream(s string) (Upstream, error) {
+	var u Upstream
 	switch {
 	case strings.HasPrefix(s, "https://"):
-		if _, err := url.Parse(s); err != nil {
+		parsed, err := url.Parse(s)
+		if err != nil {
 			return Upstream{}, err
+		}
+		if parsed.Host == "" {
+			return Upstream{}, fmt.Errorf("dns: upstream %q has no host", s)
 		}
 		return Upstream{Kind: "doh", URL: s}, nil
 	case strings.HasPrefix(s, "tls://"):
 		rest := strings.TrimPrefix(s, "tls://")
 		addr, name, _ := strings.Cut(rest, "#")
-		return Upstream{Kind: "dot", Address: withPort(addr, "853"), ServerName: name}, nil
+		u = Upstream{Kind: "dot", Address: withPort(addr, "853"), ServerName: name}
 	case strings.HasPrefix(s, "tcp://"):
-		return Upstream{Kind: "tcp", Address: withPort(strings.TrimPrefix(s, "tcp://"), "53")}, nil
+		u = Upstream{Kind: "tcp", Address: withPort(strings.TrimPrefix(s, "tcp://"), "53")}
 	default:
-		return Upstream{Kind: "udp", Address: withPort(strings.TrimPrefix(s, "udp://"), "53")}, nil
+		u = Upstream{Kind: "udp", Address: withPort(strings.TrimPrefix(s, "udp://"), "53")}
 	}
+	// Reject malformed addresses now rather than at the first query.
+	host, port, err := net.SplitHostPort(u.Address)
+	if err != nil || host == "" {
+		return Upstream{}, fmt.Errorf("dns: invalid upstream %q", s)
+	}
+	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 {
+		return Upstream{}, fmt.Errorf("dns: invalid upstream port in %q", s)
+	}
+	return u, nil
 }
 
 func withPort(hostport, def string) string {

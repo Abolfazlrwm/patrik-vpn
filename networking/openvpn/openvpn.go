@@ -29,6 +29,25 @@ var forbidden = map[string]bool{
 	"auth-user-pass": true, "askpass": true, "tmp-dir": true, "iproute": true, "dev-node": true,
 }
 
+// allowedBlock lists the inline blocks (<tag>…</tag>) an imported profile may contain.
+var allowedBlock = map[string]bool{
+	"ca": true, "cert": true, "key": true, "tls-auth": true, "tls-crypt": true, "tls-crypt-v2": true, "extra-certs": true,
+}
+
+// plainDirective reports whether name is a bare option name: lower-case
+// letters, digits and dashes, not starting with a dash.
+func plainDirective(name string) bool {
+	if name == "" || name[0] == '-' {
+		return false
+	}
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 // SanitizeProfile validates an imported .ovpn profile and returns it with a
 // normalized trailing newline. Inline certificates (<ca>…</ca>) are allowed;
 // file references outside inline blocks are rejected.
@@ -39,6 +58,7 @@ func SanitizeProfile(profile string) (string, error) {
 	var out strings.Builder
 	inBlock := ""
 	hasRemote, hasClient := false, false
+	profile = strings.TrimPrefix(profile, "\ufeff") // UTF-8 BOM written by some editors
 	for i, raw := range strings.Split(strings.ReplaceAll(profile, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
 		if inBlock != "" {
@@ -51,18 +71,27 @@ func SanitizeProfile(profile string) (string, error) {
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, ";") {
 			continue
 		}
-		if strings.HasPrefix(line, "<") && strings.HasSuffix(line, ">") && !strings.HasPrefix(line, "</") {
-			inBlock = strings.Trim(line, "<>")
-			switch inBlock {
-			case "ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs":
-			default:
-				return "", fmt.Errorf("openvpn: line %d: inline block <%s> not allowed", i+1, inBlock)
+		if strings.HasPrefix(line, "<") {
+			// Inline tags must stand alone on their line ("<ca> up x" would
+			// otherwise reach OpenVPN unchecked).
+			tag, ok := strings.CutPrefix(line, "<")
+			tag, ok2 := strings.CutSuffix(tag, ">")
+			if !ok || !ok2 || !allowedBlock[tag] {
+				return "", fmt.Errorf("openvpn: line %d: inline block %q not allowed", i+1, line)
 			}
+			inBlock = tag
 			out.WriteString(line + "\n")
 			continue
 		}
 		fields := strings.Fields(line)
-		directive := strings.ToLower(strings.TrimPrefix(fields[0], "--"))
+		directive := strings.TrimPrefix(fields[0], "--")
+		// OpenVPN removes quotes and backslash escapes from the option name
+		// ("up" or u\p both mean up) and matches names case-sensitively:
+		// only plain lower-case names can be checked reliably against the
+		// deny list, so nothing else is accepted.
+		if !plainDirective(directive) {
+			return "", fmt.Errorf("openvpn: line %d: malformed directive name %q", i+1, fields[0])
+		}
 		if forbidden[directive] {
 			return "", fmt.Errorf("openvpn: line %d: directive %q is not allowed in imported profiles", i+1, directive)
 		}

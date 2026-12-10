@@ -15,6 +15,8 @@ $env:TEMP = Join-Path $cache "tmp"
 $env:npm_config_store_dir = Join-Path $cache "pnpm-store"
 $env:npm_config_cache = Join-Path $cache "pnpm-cache"
 $env:CARGO_HOME_PATRIK = Join-Path $cache "cargo"
+# Crate registry and git checkouts on D: (rustup toolchains stay where rustup put them).
+$env:CARGO_HOME = $env:CARGO_HOME_PATRIK
 $env:GRADLE_USER_HOME = Join-Path $cache "gradle"
 
 # Test settings (database/redis URLs, xray path) live in .env.test.

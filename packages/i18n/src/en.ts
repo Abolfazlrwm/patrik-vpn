@@ -208,6 +208,14 @@ export const en = {
     appliesNextConnection: "Changes apply on the next connection.",
     rotateKey: "Rotate device key",
     rotateKeyHint: "A new WireGuard key is generated on this device and registered. Active tunnels must reconnect.",
+    updates: "Updates",
+    checkUpdates: "Check for updates",
+    upToDate: "You have the latest version",
+    updateAvailable: "Version {version} is available",
+    installUpdate: "Install and restart",
+    updatesDisabled: "Automatic updates are not enabled in this build. Download new versions from the website.",
+    updateVerified: "Updates are installed only after their signature is verified.",
+    currentVersion: "Current version",
   },
 };
 

@@ -153,9 +153,32 @@ jobs:
         run: cargo test --locked || cargo test
       - name: Build installers (unsigned unless signing secrets are configured)
         working-directory: apps/desktop
-        run: pnpm tauri build
+        shell: bash
+        run: |
+          set -euo pipefail
+          extra=()
+          # Updater artefacts (.sig) only when the minisign key is configured.
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            extra=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # NSIS registers the service from its hooks; the MSI installs it with
+            # WiX ServiceInstall/ServiceControl (windows/service.wxs).
+            pnpm tauri build --bundles nsis "${extra[@]}"
+            pnpm tauri build --bundles msi --config src-tauri/tauri.msi.conf.json "${extra[@]}"
+          else
+            pnpm tauri build "${extra[@]}"
+          fi
         env:
           VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.example.com' }}
+          PATRIK_UPDATER_PUBKEY: ${{ vars.PATRIK_UPDATER_PUBKEY }}
+          PATRIK_UPDATER_ENDPOINT: ${{ vars.PATRIK_UPDATER_ENDPOINT }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Inspect the MSI service tables (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/inspect-msi.ps1 -Msi (Get-ChildItem apps/desktop/src-tauri/target/release/bundle/msi/*.msi | Select-Object -First 1).FullName -Require
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}
@@ -165,6 +188,7 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/**/*.dmg
             apps/desktop/src-tauri/target/release/bundle/**/*.AppImage
             apps/desktop/src-tauri/target/release/bundle/**/*.deb
+            apps/desktop/src-tauri/target/release/bundle/**/*.sig
 
   android:
     name: Android
@@ -200,6 +224,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -218,6 +244,19 @@ jobs:
           # Runtime dependency sets must be clean; the report also lists build-tooling advisories (see SECURITY.md).
           ./osv-scanner scan source -L go.mod -L pnpm-lock.yaml -L apps/desktop/src-tauri/Cargo.lock -L apps/android/app/gradle.lockfile || true
           ./osv-scanner scan source -L go.mod -L pnpm-lock.yaml
+      - name: gosec (report only until the first full triage; see SECURITY.md)
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          "$(go env GOPATH)/bin/gosec" -no-fail -exclude-generated -fmt sarif -out gosec.sarif ./...
+      - name: gitleaks (full git history)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gosec-report
+          path: gosec.sarif
+          if-no-files-found: ignore
 
   checksums:
     name: Release checksums

@@ -4,7 +4,11 @@
 //! * forwards UI requests to the privileged daemon on 127.0.0.1, attaching the
 //!   IPC token that only this process reads from disk (the UI never sees it);
 //! * stores the account refresh token in the OS keychain;
-//! * owns the system tray (status tooltip, connect/disconnect, quit).
+//! * owns the system tray (status tooltip, connect/disconnect, quit);
+//! * checks for and installs signed updates when the build embeds an update
+//!   key (see `updater`).
+
+mod updater;
 
 use std::{fs, path::PathBuf, sync::Mutex, time::Duration};
 
@@ -137,12 +141,23 @@ fn show_main(app: &AppHandle) {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut context = tauri::generate_context!();
+    let (builder, updates) = updater::install(tauri::Builder::default(), &mut context);
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .manage(TrayState(Mutex::new(String::new())))
-        .invoke_handler(tauri::generate_handler![daemon_request, secret_get, secret_set, secret_delete, set_tray_state])
+        .manage(updates)
+        .invoke_handler(tauri::generate_handler![
+            daemon_request,
+            secret_get,
+            secret_set,
+            secret_delete,
+            set_tray_state,
+            updater::update_check,
+            updater::update_install
+        ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show PATRIK VPN", true, None::<&str>)?;
             let connect = MenuItem::with_id(app, "connect", "Connect", true, None::<&str>)?;
@@ -186,7 +201,7 @@ pub fn run() {
                 api.prevent_close();
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running PATRIK VPN");
 }
 
