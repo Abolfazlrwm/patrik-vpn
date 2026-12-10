@@ -356,7 +356,7 @@ func newLab(t *testing.T) *lab {
 }
 
 func (l *lab) removeAll() {
-	for _, c := range []string{client, "patrik-lab-api", "patrik-lab-node1", "patrik-lab-node2", "patrik-lab-pg", "patrik-lab-redis"} {
+	for _, c := range []string{client, "patrik-lab-api", "patrik-lab-node1", "patrik-lab-node2", "patrik-lab-pg", "patrik-lab-redis", "patrik-lab-mailpit"} {
 		_, _ = l.docker("rm", "-f", c)
 	}
 	_, _ = l.docker("network", "rm", netName)
@@ -389,7 +389,7 @@ func (l *lab) unitTestsInContainer() {
 	}
 }
 
-func (l *lab) startControlPlane() {
+func (l *lab) startControlPlane(extra ...string) {
 	pw := randHex(18) // URL-safe: it is embedded in the database URL
 	l.mustDocker("run", "-d", "--name", "patrik-lab-pg", "--network", netName, "--label", "patrik=lab", "--tmpfs", "/var/lib/postgresql/data:rw",
 		"-e", "POSTGRES_USER=patrik", "-e", "POSTGRES_PASSWORD="+pw, "-e", "POSTGRES_DB=patrik", "postgres:17-alpine")
@@ -408,8 +408,13 @@ func (l *lab) startControlPlane() {
 	if l.ipv6 {
 		args = append(args, "--ip6", apiIP6)
 	}
+	args = append(args, extra...)
 	args = append(args, image, "/opt/patrik/patrik-api")
 	l.mustDocker(args...)
+	l.waitAPI()
+}
+
+func (l *lab) waitAPI() {
 	l.waitFor("api readiness", time.Minute, func() bool {
 		res, err := http.Get(l.apiURL + "/readyz")
 		if err != nil {

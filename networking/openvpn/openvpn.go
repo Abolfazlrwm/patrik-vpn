@@ -146,14 +146,25 @@ type Session struct {
 	dir  string
 	conn net.Conn
 
+	writeMu  sync.Mutex // serializes management commands
 	mu       sync.Mutex
 	state    State
 	counters Counters
 	fatal    string
 	lastErr  string // most recent error/warning from the OpenVPN log
-	ready    chan struct{}
-	once     sync.Once
-	done     chan struct{}
+	// certErr is the first certificate verification failure since the last
+	// successful connection; it is the root cause that later TLS noise
+	// ("Unroutable control packet", "TLS handshake failed") would hide.
+	certErr string
+	// reconnects counts RECONNECTING transitions (ping-restart, server
+	// outage, network change); a restart can complete in well under a
+	// second, so callers must not rely on sampling Status to notice one.
+	reconnects    int
+	lastReconnect string // detail of the latest RECONNECTING state, e.g. "ping-restart"
+	connected     bool   // CONNECTED was reached at least once
+	ready         chan struct{}
+	once          sync.Once
+	done          chan struct{}
 }
 
 // Start launches openvpn with a sanitized profile and waits for CONNECTED.
@@ -212,11 +223,21 @@ func Start(ctx context.Context, binary, profile string) (*Session, error) {
 // attach drives the management protocol on c (also used by tests).
 func (s *Session) attach(ctx context.Context, c net.Conn) error {
 	s.conn = c
+	// Commands must not block forever if the peer stops reading.
+	deadline := time.Now().Add(5 * time.Second)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	s.writeMu.Lock()
+	_ = c.SetWriteDeadline(deadline)
 	for _, cmd := range []string{"state on", "bytecount 2", "log on", "hold release"} {
 		if _, err := fmt.Fprintf(c, "%s\n", cmd); err != nil {
-			return err
+			s.writeMu.Unlock()
+			return fmt.Errorf("openvpn: management command %q: %w", cmd, err)
 		}
 	}
+	_ = c.SetWriteDeadline(time.Time{})
+	s.writeMu.Unlock()
 	go s.read()
 	select {
 	case <-s.ready:
@@ -248,21 +269,56 @@ func ParseLog(line string) (flags, msg string, ok bool) {
 	return f[1], f[2], true
 }
 
-// LastError returns the most recent error or warning OpenVPN logged (for
-// example a certificate verification failure), or "".
+// LastError returns the most relevant error OpenVPN logged: a certificate
+// verification failure since the last successful connection if there was
+// one, otherwise the most recent error or warning, or "".
 func (s *Session) LastError() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.certErr != "" {
+		return s.certErr
+	}
 	return s.lastErr
+}
+
+// isCertificateFailure reports whether an OpenVPN log message describes a
+// failed certificate or peer-name verification.
+func isCertificateFailure(msg string) bool {
+	for _, marker := range []string{"VERIFY ERROR", "VERIFY X509NAME ERROR", "VERIFY KU ERROR", "VERIFY EKU ERROR", "certificate verify failed"} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Session) read() {
 	sc := bufio.NewScanner(s.conn)
 	for sc.Scan() {
+		// --management-hold applies to every restart, not only the first start:
+		// after a ping-restart or server outage OpenVPN waits for a new release.
+		if strings.HasPrefix(sc.Text(), ">HOLD:") {
+			_ = s.send("hold release")
+			continue
+		}
 		if flags, msg, ok := ParseLog(sc.Text()); ok {
 			if strings.ContainsAny(flags, "FNW") {
 				s.mu.Lock()
 				s.lastErr = msg
+				// Keep the first failure: it carries the detail (depth,
+				// reason); OpenSSL repeats it as a generic message.
+				if isCertificateFailure(msg) && s.certErr == "" {
+					s.certErr = msg
+				}
+				// Policy: a certificate failure before the first connection
+				// is a configuration error that retrying cannot fix, so Start
+				// fails now. After a successful connection OpenVPN keeps
+				// retrying (the server may be mid-rotation) and LastError
+				// reports the cause.
+				if isCertificateFailure(msg) && !s.connected && s.fatal == "" {
+					s.fatal = "certificate verification failed: " + s.certErr
+					s.once.Do(func() { close(s.ready) })
+				}
 				s.mu.Unlock()
 			}
 			continue
@@ -273,8 +329,14 @@ func (s *Session) read() {
 		}
 		s.mu.Lock()
 		if st != nil {
+			if st.Name == "RECONNECTING" {
+				s.reconnects++
+				s.lastReconnect = st.Detail
+			}
 			s.state = *st
 			if st.Name == "CONNECTED" {
+				s.connected = true
+				s.certErr = ""
 				s.once.Do(func() { close(s.ready) })
 			}
 		}
@@ -287,6 +349,43 @@ func (s *Session) read() {
 		}
 		s.mu.Unlock()
 	}
+	// The management connection only closes when OpenVPN exits (or Stop
+	// closed it): never keep reporting the last state, e.g. CONNECTED.
+	s.mu.Lock()
+	s.state = State{Name: StateExited, Detail: "openvpn process ended", Timestamp: time.Now()}
+	if s.fatal == "" {
+		s.fatal = "openvpn exited"
+		if s.lastErr != "" {
+			s.fatal += " (last error: " + s.lastErr + ")"
+		}
+	}
+	s.once.Do(func() { close(s.ready) })
+	s.mu.Unlock()
+}
+
+// StateExited is reported once the OpenVPN process has ended; it is not an
+// OpenVPN management state.
+const StateExited = "EXITED"
+
+// Reconnects returns how many times OpenVPN restarted the connection and the
+// reason given for the latest restart (for example "ping-restart").
+func (s *Session) Reconnects() (int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reconnects, s.lastReconnect
+}
+
+// Done is closed when the OpenVPN process has exited.
+func (s *Session) Done() <-chan struct{} { return s.done }
+
+// send writes one management command with a bounded write time.
+func (s *Session) send(cmd string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	_ = s.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	defer s.conn.SetWriteDeadline(time.Time{})
+	_, err := fmt.Fprintf(s.conn, "%s\n", cmd)
+	return err
 }
 
 // Status returns the latest state and counters.
@@ -299,7 +398,7 @@ func (s *Session) Status() (State, Counters, string) {
 // Stop terminates the session gracefully and removes the profile copy.
 func (s *Session) Stop() error {
 	if s.conn != nil {
-		_, _ = fmt.Fprintf(s.conn, "signal SIGTERM\n")
+		_ = s.send("signal SIGTERM")
 		s.conn.Close()
 	}
 	if s.cmd != nil && s.cmd.Process != nil {

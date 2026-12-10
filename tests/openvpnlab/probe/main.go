@@ -50,10 +50,15 @@ func main() {
 			}
 			emit(map[string]any{"event": "stopped", "error": msg})
 			return
+		case <-s.Done():
+			st, _, fatal := s.Status()
+			emit(map[string]any{"event": "exited", "state": st.Name, "fatal": fatal, "last_error": s.LastError()})
+			os.Exit(1)
 		case <-tick.C:
 			st, c, fatal := s.Status()
+			reconnects, reason := s.Reconnects()
 			emit(map[string]any{"event": "status", "state": st.Name, "local_ip": st.LocalIP, "in": c.In, "out": c.Out,
-				"fatal": fatal, "last_error": s.LastError()})
+				"fatal": fatal, "last_error": s.LastError(), "reconnects": reconnects, "reconnect_reason": reason})
 		}
 	}
 }
