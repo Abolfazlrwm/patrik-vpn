@@ -27,7 +27,7 @@ url = "2"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["tray-icon", "test"] }
-minisign = "0.7"
+minisign = "0.10"
 base64 = "0.22"
 tempfile = "3"
 
