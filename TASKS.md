@@ -29,6 +29,8 @@ code review alone._
 
 ### Implemented but not fully verified
 
+| GitHub Actions CI (session 5, run 48566222269 on `08f52ce`) | **Green on GitHub-hosted runners:** Go (backend + networking incl. DB integration), web/admin/packages, Android (build, unit tests, lint), Desktop Windows (Rust tests, NSIS + MSI, MSI service-table check), Desktop Linux (AppImage/DEB), Linux privileged lab, static analysis + govulncheck + gitleaks. macOS desktop: not run — hosted macOS runners never picked up the job (twice); now on tags/manual/weekly. |
+
 | One-command WireGuard server (`patrik-wg.sh`) — session 5 | Container test 15/15 (`.logs/session5-patrik-wg-test.log`): ubuntu:24.04 apt install, handshake, in-tunnel ping, NAT egress, importer accepts file, revocation. Not run on a real VPS; systemd start path not exercised. |
 | Website on Vercel — session 5 | No-API mode implemented + proxy test; **blocked**: supplied Vercel key returns 403 for project/deployment creation. |
 

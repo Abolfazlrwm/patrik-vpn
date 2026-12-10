@@ -5,6 +5,9 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1" # weekly full build incl. macOS
 
 permissions:
   contents: read
@@ -118,7 +121,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        # Hosted macOS runners are capacity-constrained (jobs were not acquired for 15+ min),
+        # so pushes/PRs build Windows + Linux; tags, manual runs and the weekly schedule add macOS.
+        os: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '["windows-latest","macos-latest","ubuntu-22.04"]' || '["windows-latest","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

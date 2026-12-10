@@ -18,6 +18,12 @@ All notable changes are documented here. The project follows [Semantic Versionin
 - **One-command WireGuard server** `infrastructure/vpn-nodes/patrik-wg.sh` (install/add/remove/list/show,
   PresharedKey per client, QR codes, NAT, root-only files) with a container test
   (`test-patrik-wg.ps1`, 15/15 on ubuntu:24.04) and `docs/SERVER-SETUP.md` (why Vercel cannot host a VPN).
+- **Published on GitHub** (`Abolfazlrwm/patrik-vpn`): professional README (EN/FA) with screenshots and
+  architecture diagram, LICENSE (all rights reserved), code of conduct, issue/PR templates, grouped
+  Dependabot. First GitHub Actions runs fixed: executable bits for shell scripts, bash 3.2-safe arrays,
+  CI on the latest Go 1.26 patch (govulncheck flagged stdlib fixes after 1.26.0); macOS builds moved
+  to tags/manual/weekly because hosted macOS runners were not acquired.
+- Desktop: drag-and-drop `.conf` import. Website: free own-server MVP notice instead of a plans error.
 - Website: builds without an API (Vercel) switch account pages off (redirect to downloads, sign-in hidden,
   no refresh call); `.vercelignore` allowlist. Not deployed: the supplied Vercel key lacks permission to
   create projects/deployments (HTTP 403).
