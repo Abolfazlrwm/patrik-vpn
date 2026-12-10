@@ -1,0 +1,3 @@
+# Historical fuzz seed in commit 80e1c7e: the example private key printed in the public wg(8)
+# manual page, never a real key. Replaced by synthetic values in later commits.
+80e1c7eb393928e995cd5e36bdaee5181275668b:networking/wgquick/wgquick_test.go:generic-api-key:126

@@ -1,19 +1,69 @@
+<div align="center">
+
+<img src="docs/images/logo.png" alt="PATRIK VPN" width="96" height="96">
+
 # PATRIK VPN
 
-PATRIK VPN is a privacy-focused VPN ecosystem: a Go control-plane API, a node agent for WireGuard
-servers, a unified connection engine with real WireGuard / Xray (VLESS) / OpenVPN integrations,
-desktop clients (Windows, macOS, Linux), an Android client, a public website with customer
-dashboard, and an admin console.
+**Private, fast and honest VPN — built on WireGuard, with apps for Windows, macOS, Linux and Android.**
 
-> **Status: pre-release (0.1.0).** Core flows are implemented and tested — real WireGuard
-> tunnels through the API and node agent, the Linux platform layer with root in privileged
-> containers (kill switch, DNS/IPv6 leak captures, fail-over, crash recovery), a local staging
-> journey with e-mail, MFA and a backup/restore drill, the OpenVPN library against a real server,
-> and the Android app on an Android 15 emulator. The product has **not** been independently
-> audited, installers are **unsigned**, and the Windows and macOS platform layers have not been run
-> with administrator rights yet (`scripts/verify-windows-elevated.ps1`). See [TASKS.md](TASKS.md)
-> for the verification status of every feature, [docs/verification/](docs/verification/) for the
-> lab reports and [SECURITY.md](SECURITY.md) for known limitations.
+[![CI](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml/badge.svg)](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml)
+![Status](https://img.shields.io/badge/status-MVP%200.1.0-blue)
+![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?logo=kotlin&logoColor=white)
+![WireGuard](https://img.shields.io/badge/WireGuard-88171A?logo=wireguard&logoColor=white)
+
+[Quick start](#quick-start-free-own-server) · [Features](#features) · [Architecture](#architecture) · [Status](#project-status) · [فارسی](README.fa.md)
+
+<img src="docs/images/website-home-en.png" alt="PATRIK VPN website" width="780">
+
+</div>
+
+## What is PATRIK VPN?
+
+PATRIK VPN is a complete VPN product in one repository: a Go control plane and node agent, a unified
+connection engine with real **WireGuard**, **Xray (VLESS / REALITY)** and **OpenVPN** integrations, a
+Tauri desktop app with a privileged background service, a Kotlin/Compose Android app, a bilingual
+(English / فارسی, RTL) website with customer dashboard, and an admin console.
+
+The **MVP** you can use today: install the desktop app and connect to **your own WireGuard server** —
+no account, no PATRIK backend, no cost beyond the server. A one-command script sets that server up.
+
+<table>
+<tr>
+<td width="38%" valign="top"><img src="docs/images/desktop-sign-in.png" alt="Desktop app"></td>
+<td valign="top">
+
+### Why it is different
+
+- **Connected means connected.** The app only shows *Connected* after a real WireGuard handshake —
+  never a simulated state.
+- **Keys stay on your device.** Imported keys are held by the background service, encrypted with
+  Windows DPAPI, and never sent back to the UI or to any server.
+- **Leak protection by design.** DNS through the tunnel, IPv6 leak blocking, kill switch (WFP /
+  nftables / pf), split tunnelling.
+- **Honest product claims.** Every feature has a verification status in [TASKS.md](TASKS.md); no
+  invented servers, audits or benchmarks.
+- **فارسی و انگلیسی** with full RTL support across website and apps.
+
+</td>
+</tr>
+</table>
+
+## Quick start (free, own server)
+
+1. **Server** — on any Ubuntu 22.04/24.04 or Debian 12 machine with a public IP
+   ([why not Vercel?](docs/SERVER-SETUP.md#why-not-vercel-or-netlify-cloudflare-pages-)):
+   ```bash
+   sudo bash infrastructure/vpn-nodes/patrik-wg.sh install
+   sudo bash infrastructure/vpn-nodes/patrik-wg.sh add laptop   # QR code + laptop.conf
+   ```
+2. **App** — build or install the Windows app (`PATRIK VPN_0.1.0_x64-setup.exe`, see
+   [building](#build-the-windows-installer)), choose **Use my own WireGuard server**, drop in
+   `laptop.conf`.
+3. **Connect.** Details and troubleshooting: [docs/QUICKSTART-WINDOWS.md](docs/QUICKSTART-WINDOWS.md),
+   [docs/SERVER-SETUP.md](docs/SERVER-SETUP.md).
 
 ## Features
 
@@ -26,12 +76,56 @@ dashboard, and an admin console.
 | Clients | Tauri desktop app (tray, notifications, autostart, privileged daemon), Android app (Compose, VpnService via the official WireGuard library, Quick Settings tile), Next.js website + customer dashboard (English/Persian, RTL), admin console |
 | Business | Free and premium plans (monthly/annual), sandbox and Stripe payment providers, subscription lifecycle, invoices, support tickets, notifications |
 | Operations | Admin RBAC (5 roles), append-only audit log, node enrollment and long-poll peer distribution, usage accounting and data-limit enforcement, Prometheus metrics, Grafana dashboard, Docker Compose, Ansible, Terraform, GitHub Actions |
+| Own-server mode (MVP) | Import any standard WireGuard `.conf` (wg-easy, PiVPN, routers, `patrik-wg.sh`), PresharedKey support, drag & drop, keys sealed in the service, script hooks never executed |
 
-## Use it now on Windows (own WireGuard server)
+## Architecture
 
-The desktop app can connect to any WireGuard server you control without a PATRIK account: install,
-choose **Use my own WireGuard server**, import the server's `.conf`, connect. See
-[docs/QUICKSTART-WINDOWS.md](docs/QUICKSTART-WINDOWS.md).
+```mermaid
+flowchart LR
+  subgraph Clients
+    D[Desktop app<br/>Tauri + React] -->|loopback API + token| S[patrik-daemon<br/>privileged service]
+    A[Android app<br/>Compose + VpnService]
+    W[Website & dashboard<br/>Next.js]
+    AD[Admin console]
+  end
+  S -->|WireGuard / VLESS / OpenVPN| N[VPN nodes<br/>node agent + WireGuard]
+  A -->|WireGuard| N
+  D -->|HTTPS| API[Control plane API<br/>Go]
+  A -->|HTTPS| API
+  W -->|HTTPS| API
+  AD -->|HTTPS| API
+  API --- PG[(PostgreSQL)]
+  API --- R[(Redis)]
+  N -->|long-poll peers, heartbeat| API
+  S -.->|own-server mode| OWN[Your WireGuard server<br/>patrik-wg.sh]
+```
+
+Data flow, trust boundaries and technology decisions: [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Project status
+
+PATRIK VPN is an **MVP (0.1.0, pre-release)**. Highlights of what is verified, and where:
+
+| Area | Status |
+| --- | --- |
+| Real WireGuard tunnels through API + node agent, DNS, failover, multi-hop, VLESS | Verified in automated E2E tests (userspace network stack) |
+| Linux platform layer (kill switch, DNS/IPv6 leak captures, crash recovery) | Verified in privileged Linux containers (WSL2 kernel), not on a Linux desktop |
+| Own-server mode: import → real handshake incl. PresharedKey | Verified in daemon tests; installed Windows service path not yet run elevated |
+| One-command server script | Verified 15/15 in Ubuntu 24.04 containers, not yet on a real VPS |
+| Android app | Basic WireGuard path verified on an Android 15 emulator |
+| Windows / macOS system-wide tunnel with administrator rights | Not yet verified (`scripts/verify-windows-elevated.ps1`) |
+| Installers | Built, **unsigned**; no independent security audit |
+
+Full matrix: [TASKS.md](TASKS.md) · security model and known limitations: [SECURITY.md](SECURITY.md) ·
+lab reports: [docs/verification/](docs/verification/) · plans: [ROADMAP.md](ROADMAP.md).
+
+## Build the Windows installer
+
+```powershell
+. .\scripts\devenv.ps1
+.\scripts\build-desktop.ps1 -WintunDll <path to the official signed wintun.dll>
+# -> apps/desktop/src-tauri/target/release/bundle/{nsis,msi}/
+```
 
 ## Repository layout
 

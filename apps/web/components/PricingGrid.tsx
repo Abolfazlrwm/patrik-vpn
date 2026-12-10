@@ -9,6 +9,18 @@ import { siteCopy } from "@/lib/content";
 export async function PricingGrid({ locale }: { locale: Locale }) {
   const c = siteCopy(locale);
   const m = messages(locale).common;
+  if (process.env.NEXT_PUBLIC_ACCOUNTS === "0") {
+    // Website deployed without the PATRIK API (MVP): no plans to sell yet.
+    return (
+      <div className="mt-6 rounded-2xl border border-brand/50 bg-surface p-6">
+        <h3 className="text-lg font-semibold">{c.ownServerTitle}</h3>
+        <p className="mt-2 text-muted">{c.ownServerBody}</p>
+        <Link href={`/${locale}/download`} className="mt-4 inline-block">
+          <Button size="sm">{c.hero.download}</Button>
+        </Link>
+      </div>
+    );
+  }
   const data = await fetchPublic<{ plans: Plan[] }>("/v1/plans", 300);
   if (!data) return <p className="mt-6 rounded-xl border border-border p-6 text-muted">{c.pricingUnavailable}</p>;
   return (

@@ -43,6 +43,8 @@ export interface SiteCopy {
   downloadTitle: string;
   downloadIntro: string;
   downloadNotPublished: string;
+  ownServerTitle: string;
+  ownServerBody: string;
   downloadBuild: string;
   pages: Record<PageKey, Page>;
   footerNote: string;
@@ -93,6 +95,8 @@ const en: SiteCopy = {
   downloadTitle: "Download PATRIK VPN",
   downloadIntro: "Install the app, sign in, and your device is registered with a key generated locally.",
   downloadNotPublished: "Signed release builds have not been published yet. You can build every app from source today.",
+  ownServerTitle: "Free MVP: bring your own WireGuard server",
+  ownServerBody: "Accounts and paid plans are not open yet. The desktop app already connects to any WireGuard server you control — set one up with a single command and import its .conf file.",
   downloadBuild: "Build instructions",
   footerNote: "PATRIK VPN has not yet completed an independent security audit.",
   pages: {
@@ -230,6 +234,8 @@ const fa: SiteCopy = {
   downloadTitle: "دانلود PATRIK VPN",
   downloadIntro: "برنامه را نصب کنید و وارد شوید؛ دستگاه شما با کلیدی که همان‌جا ساخته می‌شود ثبت می‌شود.",
   downloadNotPublished: "نسخه‌های امضاشدهٔ رسمی هنوز منتشر نشده‌اند. همین حالا می‌توانید همهٔ برنامه‌ها را از کد منبع بسازید.",
+  ownServerTitle: "نسخهٔ اولیهٔ رایگان: سرور WireGuard خودتان",
+  ownServerBody: "حساب کاربری و طرح‌های پولی هنوز فعال نشده‌اند. برنامهٔ دسکتاپ همین حالا به هر سرور WireGuard که در اختیار دارید وصل می‌شود؛ سرور را با یک دستور بسازید و فایل ‎.conf‎ آن را وارد کنید.",
   downloadBuild: "راهنمای ساخت",
   footerNote: "PATRIK VPN هنوز ممیزی امنیتی مستقل را تکمیل نکرده است.",
   pages: {

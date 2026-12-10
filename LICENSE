@@ -1,0 +1,8 @@
+Copyright (c) 2026 Abolfazl (GitHub: Abolfazlrwm). All rights reserved.
+
+This repository is published so that its source code can be viewed and evaluated.
+No license is granted to use, copy, modify, distribute or sell this software or any
+part of it without the prior written permission of the copyright holder.
+
+Third-party components remain under their own licenses (see the respective package
+manifests, e.g. go.mod, package.json, Cargo.toml and the Android Gradle files).

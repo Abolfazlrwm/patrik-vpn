@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from "react";
 import { describeError, type ProfileInfo } from "@patrik/api-client";
 import { fill, messages } from "@patrik/i18n";
 import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, Field, Input, TextArea, useToast } from "@patrik/ui";
@@ -26,10 +26,22 @@ export function ProfilesPage({ vpn, settings, update, onChosen }: {
   const [deleting, setDeleting] = useState(false);
   const activeId = vpn.status?.state !== "disconnected" ? vpn.status?.hops?.[0]?.server_id?.replace(/^profile-/, "") : undefined;
 
+  const [dragging, setDragging] = useState(false);
+
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) await readFile(file);
+  }
+
+  async function onDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) await readFile(file);
+  }
+
+  async function readFile(file: File) {
     if (file.size > MAX_FILE_BYTES) {
       setError(m.profiles.fileTooLarge);
       return;
@@ -129,6 +141,15 @@ export function ProfilesPage({ vpn, settings, update, onChosen }: {
       )}
 
       <Card title={m.profiles.import}>
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={`rounded-xl transition-colors ${dragging ? "outline-2 outline-dashed outline-brand bg-brand/5" : ""}`}
+        >
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <p className="text-sm text-muted">{m.profiles.importHint}</p>
           <div>
@@ -148,6 +169,7 @@ export function ProfilesPage({ vpn, settings, update, onChosen }: {
           {error && <Alert tone="danger">{error}</Alert>}
           <Button type="submit" loading={busy}>{m.profiles.import}</Button>
         </form>
+        </div>
       </Card>
 
       <ConfirmDialog open={!!toDelete} danger busy={deleting} title={m.profiles.delete}

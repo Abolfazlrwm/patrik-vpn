@@ -223,7 +223,7 @@ export const en = {
     useOwnServerHint: "No account needed: import the .conf file from your WireGuard server (wg-easy, PiVPN, a VPS, a router).",
     useAccount: "Sign in with a PATRIK account instead",
     import: "Import configuration",
-    importHint: "Choose a WireGuard .conf file or paste its contents. Keys are stored encrypted by the VPN service and never shown again.",
+    importHint: "Drop a WireGuard .conf file here, choose it, or paste its contents. Keys are stored encrypted by the VPN service and never shown again.",
     chooseFile: "Choose .conf file",
     paste: "Configuration",
     name: "Name (optional)",
