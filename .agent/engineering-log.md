@@ -55,3 +55,14 @@
   Go 0, pnpm 0, Cargo 7 informational "unmaintained" (chrono, zbus_names, zvariant[_derive]; transitive via Tauri),
   Android: Gradle dependency locking added; runtime/compile classpaths 0 findings; 6 advisories only in AGP's
   androidLintTool classpath (build machine only).
+- Docker verification (01:05–01:45Z): API image FROM gcr.io/distroless failed (gcr.io 403 from this network) → switched
+  runtime images to FROM scratch (+CA bundle, -tags timetzdata, UID 65532). Compose up: migrations, health, registration,
+  device, strict JSON, RBAC, metrics OK. Web image: found 2 real Dockerfile bugs (missing tsconfig.base.json; filtered pnpm
+  install skipped packages' devDependencies → React types missing). Reproduced natively in an isolated copy, fixed with
+  `--filter "./packages/*"`, rebuilt: locale redirect, nonce CSP on all scripts, RTL OK.
+- INCIDENT: C: (system drive) hit 0 bytes during the first web image build: Docker's docker_data.vhdx lives on C: and grew
+  (+0.46 GB) while other processes and the system-managed pagefile (24 GB allocated) consumed the rest. Docker's VM FS went
+  read-only. Actions: removed only my artefacts (Go modules downloaded this mission 0.12 GB, smoke containers/volumes/images,
+  WSL crash dump 440 MB created by my Docker restart), stopped my Gradle/Kotlin daemons, restarted Docker Desktop
+  (CLI restart hung; `docker desktop stop --force` + `start` worked). GOMODCACHE/PIP cache now redirected to D: by devenv.ps1.
+  No further Docker builds this session. User must be told: move Docker's disk image to D: and/or free C:.

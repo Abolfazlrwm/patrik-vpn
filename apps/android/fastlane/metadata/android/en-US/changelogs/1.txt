@@ -1,0 +1,1 @@
+First release: WireGuard tunnel with verified connection, automatic server selection and failover, per-app split tunnelling, kill-switch status, Quick Settings tile, English and Persian.

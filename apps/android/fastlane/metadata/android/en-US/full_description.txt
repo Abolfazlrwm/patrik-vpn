@@ -1,0 +1,20 @@
+PATRIK VPN protects your connection with WireGuard, using the official WireGuard implementation for Android.
+
+What the app does
+• Encrypts your traffic with WireGuard and sends DNS through the VPN server's own resolver.
+• Blocks IPv6 leaks by routing IPv6 into the tunnel.
+• Picks a fast server from measured latency, server load and stability — or let you choose a country and city.
+• Shows "Connected" only after the tunnel is verified end to end (handshake plus a DNS answer through the tunnel).
+• Fails over to another server automatically if one stops responding, and reconnects after network changes.
+• Per-app split tunnelling: exclude apps from the VPN, or protect only the apps you choose.
+• Works with Android's Always-on VPN and "Block connections without VPN" (the system kill switch) and shows whether it is active.
+• Quick Settings tile, connection notification with live speeds, English and Persian (RTL) interface.
+
+Privacy
+• No logs of the sites you visit, your DNS queries or traffic contents.
+• Your WireGuard private key is created on your phone and never leaves it.
+• Connection history is off unless you turn it on.
+
+Notes
+• A free account is required. Some servers and features need a premium plan, managed on the PATRIK VPN website.
+• The VPN service is used only to provide the VPN connection you start.

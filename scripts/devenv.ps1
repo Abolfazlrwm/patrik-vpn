@@ -3,10 +3,12 @@
 # of the user profile drive.
 $root = Split-Path -Parent $PSScriptRoot
 $cache = Join-Path $root ".cache"
-foreach ($d in "go-build", "tmp", "pnpm-store", "pnpm-cache", "cargo", "gradle") {
+foreach ($d in "go-build", "gomod", "tmp", "pnpm-store", "pnpm-cache", "cargo", "gradle", "pip") {
     New-Item -ItemType Directory -Force -Path (Join-Path $cache $d) | Out-Null
 }
 $env:GOCACHE = Join-Path $cache "go-build"
+$env:GOMODCACHE = Join-Path $cache "gomod"
+$env:PIP_CACHE_DIR = Join-Path $cache "pip"
 $env:GOTMPDIR = Join-Path $cache "tmp"
 $env:TMP = Join-Path $cache "tmp"
 $env:TEMP = Join-Path $cache "tmp"

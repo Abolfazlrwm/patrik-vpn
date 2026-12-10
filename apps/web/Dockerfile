@@ -11,13 +11,18 @@ COPY packages/ui/package.json packages/ui/
 COPY apps/web/package.json apps/web/
 COPY apps/admin/package.json apps/admin/
 COPY apps/desktop/package.json apps/desktop/
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter "./apps/web..." --filter "./apps/admin..."
+# "./packages/*" is selected explicitly so the shared packages' devDependencies
+# (React types) are installed: Next.js type-checks their sources during the build.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --filter "./apps/web..." --filter "./apps/admin..." --filter "./packages/*"
 
 FROM deps AS build
 ARG APP=web
 # Rewrites to the API are resolved at build time by Next.js.
 ARG API_ORIGIN=http://api:8080
 ENV API_ORIGIN=${API_ORIGIN} NEXT_TELEMETRY_DISABLED=1
+# Every workspace tsconfig extends the root base config.
+COPY tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/${APP} ./apps/${APP}
 RUN pnpm --filter "@patrik/${APP}" build

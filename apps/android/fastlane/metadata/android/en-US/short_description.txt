@@ -1,0 +1,1 @@
+WireGuard VPN with leak protection, server failover and per-app split tunnel.

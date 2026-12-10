@@ -80,6 +80,13 @@ export function applyMode(mode: PrivacyMode): Partial<UiSettings> {
   };
 }
 
+function isCidr(line: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(line);
+  if (v4) return v4.slice(1, 5).every((o) => Number(o) <= 255) && Number(v4[5]) <= 32;
+  const v6 = /^([0-9a-fA-F:]+)\/(\d{1,3})$/.exec(line);
+  return !!v6 && v6[1]!.includes(":") && Number(v6[2]) <= 128;
+}
+
 /** Parses the split-tunnel textarea into CIDRs, returning invalid lines. */
 export function parseCidrs(text: string): { cidrs: string[]; invalid: string[] } {
   const cidrs: string[] = [];
@@ -87,8 +94,7 @@ export function parseCidrs(text: string): { cidrs: string[]; invalid: string[] }
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
-    const ok = /^(\d{1,3}\.){3}\d{1,3}\/(\d|[12]\d|3[0-2])$/.test(line) || /^[0-9a-fA-F:]+\/\d{1,3}$/.test(line);
-    (ok ? cidrs : invalid).push(line);
+    (isCidr(line) ? cidrs : invalid).push(line);
   }
   return { cidrs, invalid };
 }

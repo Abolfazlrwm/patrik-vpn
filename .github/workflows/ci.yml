@@ -73,7 +73,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r typecheck
-      - run: pnpm --filter @patrik/i18n --filter @patrik/api-client test
+      - run: pnpm -r test
       - run: pnpm --filter @patrik/web build
         env: { NEXT_TELEMETRY_DISABLED: "1" }
       - run: pnpm --filter @patrik/admin build
