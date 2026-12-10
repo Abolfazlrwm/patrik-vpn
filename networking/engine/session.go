@@ -149,8 +149,12 @@ func (e *Engine) establish(ctx context.Context, cand Candidate, s Settings) (_ *
 		return nil, &ConnectError{Code: "invalid_configuration", Err: err}
 	}
 	listen := 0
+	var psk *wgkeys.Key
+	if e.opts.PresharedKey != nil {
+		psk = e.opts.PresharedKey()
+	}
 	wcfg := wireguard.Config{PrivateKey: &key, ListenPort: &listen, ReplacePeers: true, Peers: []wireguard.PeerConfig{{
-		PublicKey: sess.peer, Endpoint: peerEndpoint, AllowedIPs: routes, ReplaceAllowedIPs: true,
+		PublicKey: sess.peer, PresharedKey: psk, Endpoint: peerEndpoint, AllowedIPs: routes, ReplaceAllowedIPs: true,
 		PersistentKeepalive: max(cfg.Peer.PersistentKeepalive, 15),
 	}}}
 	if mark := e.opts.Platform.FwMark(); mark != 0 {

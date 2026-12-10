@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Capabilities, DaemonSettings, DaemonStatus, Diagnostics, LatencyResult, Candidate, ConnectSettings } from "@patrik/api-client";
+import type { Capabilities, DaemonSettings, DaemonStatus, Diagnostics, LatencyResult, Candidate, ConnectSettings, ProfileInfo } from "@patrik/api-client";
 
 /** Error returned by the local daemon. */
 export class DaemonError extends Error {
@@ -14,7 +14,7 @@ interface RawResponse {
 }
 
 /** Calls the privileged daemon through the Rust side (which holds the IPC token). */
-async function daemon<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
+async function daemon<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   if (!isTauri()) throw new DaemonError("not_desktop", "The VPN service is only reachable from the desktop app.", 0);
   let res: RawResponse;
   try {
@@ -43,6 +43,12 @@ export const daemonApi = {
   latency: (targets: { id: string; host: string; port: number }[]) => daemon<{ results: LatencyResult[]; method: string }>("POST", "/v1/latency", { targets }),
   settings: () => daemon<DaemonSettings>("GET", "/v1/settings"),
   saveSettings: (s: DaemonSettings) => daemon<DaemonSettings>("PUT", "/v1/settings", s),
+  // Imported WireGuard profiles: the file goes to the daemon once; keys never come back.
+  profiles: () => daemon<{ profiles: ProfileInfo[] }>("GET", "/v1/profiles"),
+  importProfile: (config: string, name?: string) => daemon<ProfileInfo>("POST", "/v1/profiles", { config, name: name ?? "" }),
+  deleteProfile: (id: string) => daemon<void>("DELETE", `/v1/profiles/${encodeURIComponent(id)}`),
+  connectProfile: (id: string, settings: ConnectSettings) =>
+    daemon<DaemonStatus>("POST", `/v1/profiles/${encodeURIComponent(id)}/connect`, { settings }),
 };
 
 /** Refresh token storage in the OS keychain (Windows Credential Manager, macOS Keychain, Secret Service). */

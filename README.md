@@ -27,6 +27,12 @@ dashboard, and an admin console.
 | Business | Free and premium plans (monthly/annual), sandbox and Stripe payment providers, subscription lifecycle, invoices, support tickets, notifications |
 | Operations | Admin RBAC (5 roles), append-only audit log, node enrollment and long-poll peer distribution, usage accounting and data-limit enforcement, Prometheus metrics, Grafana dashboard, Docker Compose, Ansible, Terraform, GitHub Actions |
 
+## Use it now on Windows (own WireGuard server)
+
+The desktop app can connect to any WireGuard server you control without a PATRIK account: install,
+choose **Use my own WireGuard server**, import the server's `.conf`, connect. See
+[docs/QUICKSTART-WINDOWS.md](docs/QUICKSTART-WINDOWS.md).
+
 ## Repository layout
 
 ```

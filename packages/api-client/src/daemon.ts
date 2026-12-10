@@ -76,6 +76,21 @@ export interface Capabilities {
   system_wide: boolean;
 }
 
+/** An imported WireGuard configuration (public view; keys stay in the daemon). */
+export interface ProfileInfo {
+  id: string;
+  name: string;
+  endpoint: string;
+  addresses: string[];
+  dns: string[];
+  allowed_ips: string[];
+  full_tunnel: boolean;
+  public_key: string;
+  has_preshared_key: boolean;
+  ignored: string[];
+  imported_at: string;
+}
+
 export interface DiagnosticCheck {
   id: string;
   status: "pass" | "warn" | "fail" | "skip";

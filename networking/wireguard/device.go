@@ -45,7 +45,10 @@ func New(tunDev tun.Device, bind conn.Bind, logger *slog.Logger, name string) *D
 
 // PeerConfig configures one peer.
 type PeerConfig struct {
-	PublicKey           wgkeys.Key
+	PublicKey wgkeys.Key
+	// PresharedKey is the optional symmetric key mixed into the handshake
+	// (post-quantum hardening used by many WireGuard servers). Secret.
+	PresharedKey        *wgkeys.Key
 	Endpoint            string // ip:port, optional
 	AllowedIPs          []netip.Prefix
 	PersistentKeepalive int
@@ -82,6 +85,9 @@ func (c Config) UAPI() string {
 		if p.Remove {
 			b.WriteString("remove=true\n")
 			continue
+		}
+		if p.PresharedKey != nil {
+			fmt.Fprintf(&b, "preshared_key=%s\n", p.PresharedKey.Hex())
 		}
 		if p.Endpoint != "" {
 			fmt.Fprintf(&b, "endpoint=%s\n", p.Endpoint)

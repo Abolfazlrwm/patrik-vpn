@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/patrikvpn/patrik-vpn/networking/engine"
 	"github.com/patrikvpn/patrik-vpn/networking/platform"
+	"github.com/patrikvpn/patrik-vpn/networking/wgkeys"
 	"github.com/patrikvpn/patrik-vpn/networking/xray"
 )
 
@@ -32,7 +34,9 @@ type state struct {
 	Active      bool                   `json:"active"`
 	KillSwitch  bool                   `json:"kill_switch"`
 	LastRequest *engine.ConnectRequest `json:"last_request,omitempty"`
-	Settings    Settings               `json:"settings"`
+	// LastProfileID is set when the last connection used an imported profile.
+	LastProfileID string   `json:"last_profile_id,omitempty"`
+	Settings      Settings `json:"settings"`
 }
 
 // Daemon wires the engine, key store and persistent state.
@@ -41,14 +45,21 @@ type Daemon struct {
 	Platform platform.Platform
 	Engine   *engine.Engine
 	Keys     *KeyStore
-	Log      *slog.Logger
-	Token    string
-	XrayBin  string
+	Profiles *ProfileStore
+	// Resolve looks up profile endpoint host names (system resolver by default).
+	Resolve func(context.Context, string) ([]netip.Addr, error)
+	Log     *slog.Logger
+	Token   string
+	XrayBin string
 
 	mu sync.Mutex
 	st state
 	// recovered is set when the previous run ended while connected.
 	recovered bool
+
+	keyMu sync.Mutex
+	// active holds the keys of the imported profile in use (nil = device key).
+	active *activeProfile
 }
 
 // New prepares a daemon rooted at dir.
@@ -56,8 +67,8 @@ func New(dir string, p platform.Platform, log *slog.Logger, xrayBin string) (*Da
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	d := &Daemon{Dir: dir, Platform: p, Log: log, Keys: NewKeyStore(dir), XrayBin: xrayBin}
-	d.Engine = engine.New(engine.Options{Platform: p, PrivateKey: d.Keys.Private, XrayBinary: xrayBin, Logger: log})
+	d := &Daemon{Dir: dir, Platform: p, Log: log, Keys: NewKeyStore(dir), Profiles: NewProfileStore(dir), Resolve: systemResolve, XrayBin: xrayBin}
+	d.Engine = engine.New(engine.Options{Platform: p, PrivateKey: d.privateKey, PresharedKey: d.presharedKey, XrayBinary: xrayBin, Logger: log})
 	if err := d.loadState(); err != nil {
 		return nil, err
 	}
@@ -134,7 +145,13 @@ func (d *Daemon) Recover(ctx context.Context) {
 	}
 	if st.Settings.AutoConnect || (d.recovered && st.LastRequest.Settings.AutoReconnect) {
 		go func() {
-			if err := d.Connect(ctx, *st.LastRequest); err != nil {
+			var err error
+			if st.LastProfileID != "" {
+				err = d.ConnectProfile(ctx, st.LastProfileID, st.LastRequest.Settings)
+			} else {
+				err = d.Connect(ctx, *st.LastRequest)
+			}
+			if err != nil {
 				d.Log.Warn("auto-connect failed", "err", err)
 			}
 		}()
@@ -160,11 +177,36 @@ func (d *Daemon) applyBlock(req *engine.ConnectRequest) error {
 	return d.Platform.Firewall().Apply(pol)
 }
 
-// Connect connects and persists the request for recovery/auto-connect.
+// Connect connects with control-plane issued configurations (device key) and
+// persists the request for recovery/auto-connect.
 func (d *Daemon) Connect(ctx context.Context, req engine.ConnectRequest) error {
+	return d.connect(ctx, req, nil)
+}
+
+// ConnectProfile connects with an imported WireGuard profile.
+func (d *Daemon) ConnectProfile(ctx context.Context, id string, s engine.Settings) error {
+	ap, cfg, err := d.Profiles.prepare(ctx, id, d.Resolve)
+	if err != nil {
+		if errors.Is(err, ErrProfileNotFound) {
+			return &engine.ConnectError{Code: "profile_not_found", Err: err}
+		}
+		return &engine.ConnectError{Code: "endpoint_unresolved", Err: err}
+	}
+	return d.connect(ctx, engine.ConnectRequest{Candidates: []engine.Candidate{{Config: cfg}}, Settings: s}, ap)
+}
+
+func (d *Daemon) connect(ctx context.Context, req engine.ConnectRequest, ap *activeProfile) error {
 	if req.Settings.HandshakeTimeout == 0 {
 		req.Settings.HandshakeTimeout = 15 * time.Second
 	}
+	// Reject invalid requests before switching keys so a running session is
+	// never re-keyed by a request the engine would refuse.
+	if err := engine.ValidateConfiguration(req, d.Platform.Capabilities()); err != nil {
+		return err
+	}
+	d.keyMu.Lock()
+	d.active = ap
+	d.keyMu.Unlock()
 	err := d.Engine.Connect(ctx, req)
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -172,10 +214,57 @@ func (d *Daemon) Connect(ctx context.Context, req engine.ConnectRequest) error {
 	if err == nil {
 		r := req
 		d.st.Active, d.st.KillSwitch, d.st.LastRequest = true, req.Settings.KillSwitch, &r
+		d.st.LastProfileID = ""
+		if ap != nil {
+			d.st.LastProfileID = ap.id
+		}
 		d.saveState()
 	}
 	return err
 }
+
+// privateKey returns the key for the current connection: the imported
+// profile's key, or the device key for control-plane configurations.
+func (d *Daemon) privateKey() (wgkeys.Key, error) {
+	d.keyMu.Lock()
+	ap := d.active
+	d.keyMu.Unlock()
+	if ap != nil {
+		return ap.privateKey, nil
+	}
+	return d.Keys.Private()
+}
+
+func (d *Daemon) presharedKey() *wgkeys.Key {
+	d.keyMu.Lock()
+	defer d.keyMu.Unlock()
+	if d.active == nil {
+		return nil
+	}
+	return d.active.presharedKey
+}
+
+// DeleteProfile removes an imported profile unless it is in use.
+func (d *Daemon) DeleteProfile(id string) error {
+	d.mu.Lock()
+	inUse := d.st.LastProfileID == id && (d.st.Active || d.st.Settings.AlwaysRequireVPN)
+	d.mu.Unlock()
+	if inUse {
+		return errProfileInUse
+	}
+	if err := d.Profiles.Delete(id); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	if d.st.LastProfileID == id {
+		d.st.LastProfileID, d.st.LastRequest = "", nil
+		d.saveState()
+	}
+	d.mu.Unlock()
+	return nil
+}
+
+var errProfileInUse = errors.New("disconnect before deleting the profile in use")
 
 // Disconnect disconnects; with "always require VPN" traffic stays blocked.
 func (d *Daemon) Disconnect(ctx context.Context) error {

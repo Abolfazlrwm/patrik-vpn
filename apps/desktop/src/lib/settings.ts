@@ -3,6 +3,9 @@ import type { ConnectSettings, PrivacyMode } from "@patrik/api-client";
 import type { Locale } from "@patrik/i18n";
 
 export interface UiSettings {
+  /** "local" = own WireGuard servers (imported .conf, no account); null = not chosen yet. */
+  mode: "account" | "local" | null;
+  selectedProfile: string | null;
   locale: Locale;
   theme: "dark" | "light";
   privacyMode: "standard" | "enhanced" | "maximum" | "custom";
@@ -23,6 +26,8 @@ export interface UiSettings {
 }
 
 export const defaults: UiSettings = {
+  mode: null,
+  selectedProfile: null,
   locale: "en",
   theme: "dark",
   privacyMode: "standard",

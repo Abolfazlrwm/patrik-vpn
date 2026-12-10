@@ -108,8 +108,11 @@ type Stats struct {
 
 // Options configure the engine.
 type Options struct {
-	Platform        platform.Platform
-	PrivateKey      func() (wgkeys.Key, error)
+	Platform   platform.Platform
+	PrivateKey func() (wgkeys.Key, error)
+	// PresharedKey optionally returns the WireGuard preshared key of the
+	// exit tunnel (imported profiles); nil means none.
+	PresharedKey    func() *wgkeys.Key
 	XrayBinary      string
 	Logger          *slog.Logger
 	TunnelName      string

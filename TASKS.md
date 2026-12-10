@@ -28,9 +28,11 @@ code review alone._
 | Android app basic VPN journey | `TestAndroidEmulator` 5/5 — **Android 15 emulator (x86_64, WHPX)**, not a physical device |
 
 ### Implemented but not fully verified
+
+| Desktop own-server mode (import WireGuard `.conf`, no account) — session 5 | Verified on the build machine: parser tests + 40 s fuzz (3.59 M inputs); daemon import → connect with a **real WireGuard handshake incl. PresharedKey** against a userspace server (netstack, not the system-wide Wintun path); wrong PSK never Connected; keys absent from API and DPAPI-sealed on Windows; cached endpoint fallback; installers rebuilt and the built app launches to the sign-in screen with the new option (`.logs/session5-app-launch.png`). **Not verified:** installed service + Wintun/WFP on this host (elevated script not run), real external server. |
 | Feature | What is missing |
 | --- | --- |
-| Desktop update chain after session 3 | Strict client policy + local/CI signed-bundle gate implemented. Three additional acceptance tests written; no session-3 Rust test, signed bundle or install run (C: < 5 GiB). |
+| Desktop update chain after session 3 | Strict client policy + local/CI signed-bundle gate implemented. Session 5: all 9 updater/lib Rust tests run and pass (`.logs/session5-cargo-test.log`; CLI fixture fixed: empty key password made the Tauri CLI prompt). No signed bundle or install run yet. |
 | Windows tunnel (Wintun), WFP kill switch, DNS, service install | Needs an elevated session: run `scripts/verify-windows-elevated.ps1` (written and compiled, **not run**) |
 | macOS utun, pf kill switch | Needs a macOS host/CI runner |
 | Android VPN runtime beyond the basic journey | Verified on an Android 15 emulator: install, sign-in, connect (node handshake), in-tunnel ping + DNS, disconnect. Not yet: failover, airplane mode, process death, permission revocation, reboot restore, expired subscription |

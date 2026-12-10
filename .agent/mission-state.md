@@ -1,5 +1,11 @@
 # Mission State — PATRIK VPN
 
+## Session 5 — Docker disk move check + own-server desktop MVP (checkpoint 2026-12-10T12:06Z)
+- Docker Desktop data disk moved by the user via Settings → `D:\DockerDesktopData\DockerDesktopWSL` (settings-store `CustomWslDistroDir`, WSL BasePath on D:, vhdx locked/in use). Containers 24 (3 running, same as before), images 42 tagged, volumes 24, networks 8 — identical to the pre-move inventory. C: 2.37 → ~17.7–25 GiB free.
+- New: import standard WireGuard `.conf` (no account) — `networking/wgquick`, daemon profile store/API, PresharedKey, desktop *My servers* page. Tests: wgquick + fuzz 40 s, daemon profile tests (real handshake with PSK on loopback netstack), networking suite green, TS typecheck/tests green, Rust 9/9. Backend DB tests not run (patrik-test-pg/redis stopped; backend unchanged).
+- Rebuilt NSIS + MSI (0.1.0, unsigned) — see release-artifacts.md. Built app launches (window capture `.logs/session5-app-launch.png`).
+- Not verified: installed service on this Windows host (elevated script still not run), connection to a real external server.
+
 ## Session 3 — desktop update chain (current checkpoint, 2026-12-10T11:02:49Z)
 - Start: 2026-12-10T10:57:21Z on clean `main` at `82433b2`. Free space at start: C: 2.037 GiB, D: 43.870 GiB. At checkpoint: C: 2.041 GiB, D: 43.843 GiB. **Emergency: source/Git/existing logs only**; the 72-minute allowance is not a run-time measurement.
 - No `.cache/logs/windows-elevated-*.txt` or companion `.cache/linuxlab/*/windows-*` evidence found. Crash traffic, DNS restoration and WFP cleanup on Windows: unknown. MSI tables are not host installation evidence.

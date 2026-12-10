@@ -256,7 +256,10 @@ mod tests {
         let artifact = dir.path().join("fixture.bin");
         let bytes = release();
         fs::write(&artifact, &bytes).expect("write fixture");
-        let key = KeyPair::generate_encrypted_keypair(Some(String::new())).expect("ephemeral key");
+        // The CLI treats an empty password as "none given" and prompts on
+        // stdin, so the ephemeral test key uses a throwaway password.
+        const TEST_PASSWORD: &str = "patrik-ephemeral-test-key";
+        let key = KeyPair::generate_encrypted_keypair(Some(TEST_PASSWORD.to_owned())).expect("ephemeral key");
         let key_box = key.sk.to_box(None).expect("key box");
         let status = Command::new("node")
             .arg(crate_dir.join("../node_modules/@tauri-apps/cli/tauri.js"))
@@ -264,7 +267,7 @@ mod tests {
             .arg(&artifact)
             .env_remove("TAURI_SIGNING_PRIVATE_KEY_PATH")
             .env("TAURI_SIGNING_PRIVATE_KEY", STANDARD.encode(key_box.to_bytes()))
-            .env("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
+            .env("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", TEST_PASSWORD)
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
             .status().expect("start locked Tauri CLI");
         assert!(status.success(), "test-key signing failed: {status}");

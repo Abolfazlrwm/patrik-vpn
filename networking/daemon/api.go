@@ -20,7 +20,7 @@ import (
 func (d *Daemon) Handler(listenAddr string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/status", d.status)
-	mux.HandleFunc("POST /v1/connect", d.connect)
+	mux.HandleFunc("POST /v1/connect", d.connectHTTP)
 	mux.HandleFunc("POST /v1/disconnect", d.disconnect)
 	mux.HandleFunc("POST /v1/reconnect", d.reconnect)
 	mux.HandleFunc("GET /v1/diagnostics", d.diagnostics)
@@ -32,6 +32,10 @@ func (d *Daemon) Handler(listenAddr string) http.Handler {
 	mux.HandleFunc("POST /v1/latency", d.latency)
 	mux.HandleFunc("GET /v1/settings", d.getSettings)
 	mux.HandleFunc("PUT /v1/settings", d.putSettings)
+	mux.HandleFunc("GET /v1/profiles", d.listProfiles)
+	mux.HandleFunc("POST /v1/profiles", d.importProfile)
+	mux.HandleFunc("DELETE /v1/profiles/{id}", d.deleteProfile)
+	mux.HandleFunc("POST /v1/profiles/{id}/connect", d.connectProfile)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.Host)
 		if host != "127.0.0.1" && host != "localhost" && r.Host != listenAddr {
@@ -89,27 +93,89 @@ func (d *Daemon) status(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, statusResponse{Status: d.Engine.Status(), Stats: d.Engine.Statistics(), Recovered: d.Recovered(), Settings: d.SettingsSnapshot()})
 }
 
-func (d *Daemon) connect(w http.ResponseWriter, r *http.Request) {
+func (d *Daemon) connectHTTP(w http.ResponseWriter, r *http.Request) {
 	var req engine.ConnectRequest
 	if !decode(w, r, &req) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	if err := d.Connect(ctx, req); err != nil {
+	d.connectResult(w, r, d.Connect(ctx, req))
+}
+
+func (d *Daemon) connectResult(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
 		var ce *engine.ConnectError
 		code := "connect_failed"
 		status := http.StatusBadGateway
 		if errors.As(err, &ce) {
 			code = ce.Code
-			if code == "invalid_configuration" || code == "unsupported_feature" {
+			switch code {
+			case "invalid_configuration", "unsupported_feature":
 				status = http.StatusUnprocessableEntity
+			case "profile_not_found":
+				status = http.StatusNotFound
 			}
 		}
 		writeErr(w, status, code, err.Error())
 		return
 	}
 	d.status(w, r)
+}
+
+func (d *Daemon) listProfiles(w http.ResponseWriter, _ *http.Request) {
+	list, err := d.Profiles.List()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "profiles_unavailable", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": list})
+}
+
+func (d *Daemon) importProfile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name   string `json:"name"`
+		Config string `json:"config"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	p, err := d.Profiles.Import(req.Name, req.Config)
+	switch {
+	case errors.Is(err, ErrTooManyProfiles):
+		writeErr(w, http.StatusConflict, "too_many_profiles", err.Error())
+	case err != nil:
+		// Parser errors never contain key material.
+		writeErr(w, http.StatusUnprocessableEntity, "invalid_configuration", err.Error())
+	default:
+		writeJSON(w, http.StatusCreated, p)
+	}
+}
+
+func (d *Daemon) deleteProfile(w http.ResponseWriter, r *http.Request) {
+	err := d.DeleteProfile(r.PathValue("id"))
+	switch {
+	case errors.Is(err, ErrProfileNotFound):
+		writeErr(w, http.StatusNotFound, "profile_not_found", err.Error())
+	case errors.Is(err, errProfileInUse):
+		writeErr(w, http.StatusConflict, "profile_in_use", err.Error())
+	case err != nil:
+		writeErr(w, http.StatusInternalServerError, "profile_error", err.Error())
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (d *Daemon) connectProfile(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Settings engine.Settings `json:"settings"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	d.connectResult(w, r, d.ConnectProfile(ctx, r.PathValue("id"), req.Settings))
 }
 
 func (d *Daemon) disconnect(w http.ResponseWriter, r *http.Request) {

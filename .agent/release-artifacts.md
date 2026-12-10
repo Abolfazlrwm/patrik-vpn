@@ -25,3 +25,14 @@ The installers predate later session-2 fixes in shared networking code (DNS upst
 OpenVPN sanitiser) and were built for verification of the service integration; the Android
 release APK/AAB from session 1 predate the `ApiClient` crash fix. Rebuild all release artefacts
 with a version bump before any distribution (docs/RELEASING.md). Nothing is signed.
+
+## Session 5 builds (2026-12-10, ~11:30Z) — own-server MVP, version 0.1.0, unsigned, not release candidates
+
+Built with `VITE_API_BASE_URL=https://api.patrikvpn.example` (placeholder: account mode needs a deployed API;
+own-server mode does not). Daemon `patrik-daemon.exe` SHA-256 `280800f31466659461114a3eba593256fee88a2358292fd05d99959d7123ffb4`
+(11,795,968 bytes; size confirmed in the MSI File table). `scripts/inspect-msi.ps1 -Require` PASS.
+
+| Artefact | Path | Size | SHA-256 |
+| --- | --- | --- | --- |
+| Windows installer (NSIS, unsigned) | `apps/desktop/src-tauri/target/release/bundle/nsis/PATRIK VPN_0.1.0_x64-setup.exe` | 5.50 MiB | `bc3a6cf1fd2f2f3c8e21652b422c8c170d8a3d03bd893d648d113ea07ef6379f` |
+| Windows installer (MSI, unsigned) | `apps/desktop/src-tauri/target/release/bundle/msi/PATRIK VPN_0.1.0_x64_en-US.msi` | 7.25 MiB | `ff7b4c258ce542a3ef9491c43edfda01ccfd251c815eea6da7d02787c9e24e74` |

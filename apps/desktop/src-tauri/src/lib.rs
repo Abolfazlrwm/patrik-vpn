@@ -71,6 +71,8 @@ fn daemon_request(method: String, path: String, body: Option<String>) -> Result<
         "GET" => agent.get(&url),
         "POST" => agent.post(&url),
         "PUT" => agent.put(&url),
+        // Only imported profiles can be deleted.
+        "DELETE" if path.starts_with("/v1/profiles/") => agent.delete(&url),
         _ => return Err("unsupported method".into()),
     }
     .set("Authorization", &format!("Bearer {token}"));
@@ -213,6 +215,7 @@ mod tests {
     fn daemon_paths_are_restricted() {
         assert!(valid_path("/v1/status"));
         assert!(valid_path("/v1/key/rotate"));
+        assert!(valid_path("/v1/profiles/0a1b2c3d4e5f6071/connect"));
         assert!(!valid_path("/admin"));
         assert!(!valid_path("/v1/../secret"));
         assert!(!valid_path("/v1/status\r\nHost: evil"));

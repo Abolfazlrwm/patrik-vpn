@@ -23,14 +23,16 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
   const connected = vpn.status?.state === "connected";
 
   useEffect(() => {
-    client.vpn.routingPolicy().then((p) => setModes(p.privacy_modes)).catch(() => undefined);
-    client.vpn.protocols().then((p) => setProtocols(p.protocols.filter((x) => x.enabled))).catch(() => undefined);
+    if (!vpn.local) {
+      client.vpn.routingPolicy().then((p) => setModes(p.privacy_modes)).catch(() => undefined);
+      client.vpn.protocols().then((p) => setProtocols(p.protocols.filter((x) => x.enabled))).catch(() => undefined);
+    }
     if (isTauri()) isEnabled().then(setAutostart).catch(() => undefined);
     daemonApi.settings().then((s) => {
       setAutoConnect(s.auto_connect);
       setAlwaysRequire(s.always_require_vpn);
     }).catch(() => undefined);
-  }, [client]);
+  }, [client, vpn.local]);
 
   const checkUpdates = async () => {
     setUpdateBusy("check");
@@ -71,7 +73,7 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-5">
       {connected && <Alert tone="info">{m.vpn.appliesNextConnection}</Alert>}
-      <Card title={m.vpn.privacyMode}>
+      {!vpn.local && modes.length > 0 && <Card title={m.vpn.privacyMode}>
         <div className="grid gap-2 sm:grid-cols-3">
           {modes.map((mode) => (
             <button key={mode.id} type="button" onClick={() => update(applyMode(mode))}
@@ -81,9 +83,9 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
             </button>
           ))}
         </div>
-      </Card>
+      </Card>}
 
-      <Card title={m.vpn.protocol}>
+      {!vpn.local && <Card title={m.vpn.protocol}>
         <Select aria-label={m.vpn.protocol} value={settings.protocol} onChange={(e) => mod({ protocol: e.target.value })}>
           <option value="auto">{m.vpn.autoProtocol}</option>
           {protocols.filter((p) => p.id.startsWith("wireguard")).map((p) => (
@@ -105,7 +107,7 @@ export function SettingsPage({ settings, update, vpn }: { settings: UiSettings; 
             </Field>
           )}
         </div>
-      </Card>
+      </Card>}
 
       <Card title={m.vpn.killSwitch}>
         <Switch label={m.vpn.killSwitch} description={caps?.kill_switch ? m.vpn.killSwitchHint : m.vpn.notSupported}

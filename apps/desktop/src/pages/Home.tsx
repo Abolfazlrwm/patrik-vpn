@@ -12,7 +12,10 @@ export function HomePage({ vpn, settings, onPickServer }: { vpn: Vpn; settings: 
   const state = st?.state ?? "disconnected";
   const connected = state === "connected";
   const transitional = state === "connecting" || state === "reconnecting" || state === "disconnecting" || vpn.busy;
-  const selected = vpn.servers.find((s) => s.id === settings.selectedServer);
+  const selected = vpn.local ? undefined : vpn.servers.find((s) => s.id === settings.selectedServer);
+  const profile = vpn.local
+    ? vpn.profiles.find((p) => p.id === settings.selectedProfile) ?? (vpn.profiles.length === 1 ? vpn.profiles[0] : undefined)
+    : undefined;
   const exitHop = st?.hops?.[st.hops.length - 1];
 
   return (
@@ -47,12 +50,14 @@ export function HomePage({ vpn, settings, onPickServer }: { vpn: Vpn; settings: 
             <span className="font-medium">
               {exitHop
                 ? `${flag(exitHop.country_code)} ${exitHop.server_name}`
-                : selected
-                  ? `${flag(selected.country_code)} ${selected.name} · ${countryName(selected.country_code, l)}`
-                  : m.vpn.auto}
+                : vpn.local
+                  ? profile?.name ?? m.profiles.pickFirst
+                  : selected
+                    ? `${flag(selected.country_code)} ${selected.name} · ${countryName(selected.country_code, l)}`
+                    : m.vpn.auto}
             </span>
           </span>
-          <span className="text-xs text-muted">{settings.protocol === "auto" ? m.vpn.autoProtocol : settings.protocol}</span>
+          <span className="text-xs text-muted">{vpn.local ? "WireGuard" : settings.protocol === "auto" ? m.vpn.autoProtocol : settings.protocol}</span>
         </button>
         {st?.multihop && st.hops && (
           <p className="mt-2 text-xs text-muted">
@@ -78,7 +83,7 @@ export function HomePage({ vpn, settings, onPickServer }: { vpn: Vpn; settings: 
       )}
       {!connected && !vpn.serviceError && (
         <Button variant="ghost" onClick={onPickServer}>
-          {m.vpn.allServers}
+          {vpn.local ? m.profiles.title : m.vpn.allServers}
         </Button>
       )}
     </div>

@@ -1,23 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { describeError, type Capabilities, type DaemonStatus, type Server } from "@patrik/api-client";
+import { describeError, type Capabilities, type DaemonStatus, type ProfileInfo, type Server } from "@patrik/api-client";
 import { listen } from "@tauri-apps/api/event";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { messages } from "@patrik/i18n";
 import { connect as connectFlow } from "./connect";
 import { DaemonError, daemonApi, isTauri, setTrayState } from "./native";
 import { useSession } from "./session";
-import type { UiSettings } from "./settings";
+import { connectSettings, type UiSettings } from "./settings";
 
 export interface Vpn {
   status: DaemonStatus | null;
   caps: Capabilities | null;
   servers: Server[];
+  /** Imported WireGuard profiles (local mode). */
+  profiles: ProfileInfo[];
+  local: boolean;
   serviceError: string | null;
   busy: boolean;
   error: string | null;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
   reloadServers: () => Promise<void>;
+  reloadProfiles: () => Promise<void>;
 }
 
 /** Polls the daemon, keeps the server list and drives connect/disconnect. */
@@ -26,6 +30,8 @@ export function useVpn(settings: UiSettings): Vpn {
   const [status, setStatus] = useState<DaemonStatus | null>(null);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [servers, setServers] = useState<Server[]>([]);
+  const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
+  const local = settings.mode === "local";
   const [serviceError, setServiceError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,22 +74,49 @@ export function useVpn(settings: UiSettings): Vpn {
   }, [poll]);
 
   const reloadServers = useCallback(async () => {
+    if (local) return;
     try {
       setServers((await client.vpn.servers()).servers);
     } catch (e) {
       setError(describeError(e));
     }
-  }, [client]);
+  }, [client, local]);
+
+  const reloadProfiles = useCallback(async () => {
+    try {
+      setProfiles((await daemonApi.profiles()).profiles);
+    } catch (e) {
+      if (!(e instanceof DaemonError && e.code === "service_unavailable")) setError(describeError(e));
+    }
+  }, []);
 
   useEffect(() => {
+    if (local) {
+      void reloadProfiles();
+      return;
+    }
     void reloadServers();
     const t = setInterval(reloadServers, 60_000);
     return () => clearInterval(t);
-  }, [reloadServers]);
+  }, [local, reloadServers, reloadProfiles]);
 
   const connect = useCallback(async () => {
     setBusy(true);
     setError(null);
+    if (local) {
+      // Own server: the daemon connects with the imported profile's keys and
+      // reports Connected only after the WireGuard handshake.
+      try {
+        const id = settings.selectedProfile ?? (profiles.length === 1 ? profiles[0]!.id : null);
+        if (!id) throw new Error(m.profiles.pickFirst);
+        setStatus(await daemonApi.connectProfile(id, connectSettings(settings)));
+      } catch (e) {
+        setError(describeError(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const id = deviceId ?? (await ensureDevice());
       setStatus(await connectFlow(client, id, servers, settings));
@@ -103,20 +136,20 @@ export function useVpn(settings: UiSettings): Vpn {
     } finally {
       setBusy(false);
     }
-  }, [client, deviceId, ensureDevice, servers, settings]);
+  }, [client, deviceId, ensureDevice, servers, settings, local, profiles, m]);
 
   const disconnect = useCallback(async () => {
     setBusy(true);
     try {
       const s = await daemonApi.disconnect();
       setStatus(s);
-      if (deviceId) void client.devices.reportStatus(deviceId, { event: "disconnected", rx_bytes: status?.stats.rx_bytes, tx_bytes: status?.stats.tx_bytes }).catch(() => undefined);
+      if (deviceId && !local) void client.devices.reportStatus(deviceId, { event: "disconnected", rx_bytes: status?.stats.rx_bytes, tx_bytes: status?.stats.tx_bytes }).catch(() => undefined);
     } catch (e) {
       setError(describeError(e));
     } finally {
       setBusy(false);
     }
-  }, [client, deviceId, status]);
+  }, [client, deviceId, status, local]);
 
   // Tray menu actions are forwarded from Rust as events.
   useEffect(() => {
@@ -127,5 +160,5 @@ export function useVpn(settings: UiSettings): Vpn {
     };
   }, [connect, disconnect]);
 
-  return { status, caps, servers, serviceError, busy, error, connect, disconnect, reloadServers };
+  return { status, caps, servers, profiles, local, serviceError, busy, error, connect, disconnect, reloadServers, reloadProfiles };
 }

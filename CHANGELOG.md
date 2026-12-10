@@ -4,6 +4,18 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+### Session 5 (2026-12-10) — first usable desktop product: own-server mode
+- **Own WireGuard server, no account:** the desktop app imports standard WireGuard `.conf` files
+  (wg-easy, PiVPN, routers, wg-quick) and connects through the privileged service. New daemon API
+  `GET/POST /v1/profiles`, `DELETE /v1/profiles/{id}`, `POST /v1/profiles/{id}/connect`; keys stay
+  in the service (DPAPI-sealed `profiles.json`), never returned to the UI; script hooks are ignored,
+  never executed; host-name endpoints resolved at connect time with the last address as fallback.
+- **PresharedKey** support in the WireGuard layer (needed by wg-easy and most server exports).
+- Desktop UI: "Use my own WireGuard server" on the sign-in screen, *My servers* page (file or paste
+  import, select, delete, DNS-leak warning, ignored-settings notice), English/Persian strings.
+- Fixed the updater CLI acceptance test (an empty key password made the Tauri CLI prompt on stdin).
+- Docs: `docs/QUICKSTART-WINDOWS.md`, next-phase prompt `docs/prompts/phase-2-professional.fa.md`.
+
 Session 3 (source only, not yet runtime-verified): require a signed version for all desktop
 updates, reject offers missing an explicit version, and verify signed bundle bytes and version
 before CI upload. Existing unsigned 0.1.0 installers have not been rebuilt.
