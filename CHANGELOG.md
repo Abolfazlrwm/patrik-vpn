@@ -4,6 +4,13 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+### Live demo and desktop redesign
+- **Interactive browser demo** of the real desktop UI (simulated service, `VITE_DEMO=1`), deployed to
+  GitHub Pages by `.github/workflows/demo.yml`: https://abolfazlrwm.github.io/patrik-vpn/
+- **Desktop redesign:** graphite + signal-lime identity, status headline, device → server → internet
+  route diagram, full-width power switch, monospaced readouts with live throughput sparklines,
+  underline navigation and wordmark.
+
 ### Session 5 (2026-12-10) — first usable desktop product: own-server mode
 - **Own WireGuard server, no account:** the desktop app imports standard WireGuard `.conf` files
   (wg-easy, PiVPN, routers, wg-quick) and connects through the privileged service. New daemon API

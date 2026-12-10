@@ -1,0 +1,56 @@
+name: Demo (GitHub Pages)
+
+# Publishes the browser demo of the desktop app (simulated service, VITE_DEMO=1)
+# to https://abolfazlrwm.github.io/patrik-vpn/.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/src/**"
+      - "apps/desktop/index.html"
+      - "apps/desktop/vite.config.ts"
+      - "packages/**"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the demo
+        working-directory: apps/desktop
+        env:
+          VITE_DEMO: "1"
+          VITE_BASE: /patrik-vpn/
+        run: |
+          pnpm exec tsc -p tsconfig.json
+          pnpm exec vite build
+          cp dist-demo/index.html dist-demo/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/desktop/dist-demo
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

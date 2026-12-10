@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { DEMO, DemoError, demoDaemon } from "./demo";
 import type { Capabilities, DaemonSettings, DaemonStatus, Diagnostics, LatencyResult, Candidate, ConnectSettings, ProfileInfo } from "@patrik/api-client";
 
 /** Error returned by the local daemon. */
@@ -15,6 +16,14 @@ interface RawResponse {
 
 /** Calls the privileged daemon through the Rust side (which holds the IPC token). */
 async function daemon<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (DEMO) {
+    try {
+      return (await demoDaemon(method, path, body)) as T;
+    } catch (e) {
+      if (e instanceof DemoError) throw new DaemonError(e.code, e.message, e.status);
+      throw e;
+    }
+  }
   if (!isTauri()) throw new DaemonError("not_desktop", "The VPN service is only reachable from the desktop app.", 0);
   let res: RawResponse;
   try {

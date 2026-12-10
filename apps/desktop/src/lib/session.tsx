@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { DEMO } from "./demo";
 import { ApiError, createClient, type AuthResult, type PatrikClient, type UserSummary } from "@patrik/api-client";
 import { daemonApi, secrets } from "./native";
 
@@ -52,6 +53,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    if (DEMO) {
+      setReady(true); // the browser demo has no account backend
+      return;
+    }
     client.refresh().finally(() => setReady(true));
   }, [client]);
 

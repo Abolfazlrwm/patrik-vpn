@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ConnectSettings, PrivacyMode } from "@patrik/api-client";
 import type { Locale } from "@patrik/i18n";
+import { DEMO } from "./demo";
 
 export interface UiSettings {
   /** "local" = own WireGuard servers (imported .conf, no account); null = not chosen yet. */
@@ -26,8 +27,9 @@ export interface UiSettings {
 }
 
 export const defaults: UiSettings = {
-  mode: null,
-  selectedProfile: null,
+  // The browser demo starts in own-server mode with sample profiles.
+  mode: DEMO ? "local" : null,
+  selectedProfile: DEMO ? "a41c9e07d2b35f18" : null,
   locale: "en",
   theme: "dark",
   privacyMode: "standard",
@@ -47,7 +49,7 @@ export const defaults: UiSettings = {
   selectedServer: null,
 };
 
-const KEY = "pv_desktop_settings";
+const KEY = DEMO ? "pv_demo_settings" : "pv_desktop_settings";
 
 export function loadSettings(): UiSettings {
   try {

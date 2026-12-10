@@ -8,7 +8,11 @@
 
 **VPN خصوصی، سریع و صادق — بر پایهٔ WireGuard، با برنامه برای ویندوز، مک، لینوکس و اندروید.**
 
+### [▶ دموی زنده را امتحان کنید](https://abolfazlrwm.github.io/patrik-vpn/)
+
 [English](README.md)
+
+<a href="https://abolfazlrwm.github.io/patrik-vpn/"><img src="docs/images/demo-connected.png" alt="دموی برنامهٔ دسکتاپ PATRIK VPN" width="860"></a>
 
 <img src="docs/images/website-home-fa.png" alt="وب‌سایت PATRIK VPN" width="780">
 

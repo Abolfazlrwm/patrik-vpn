@@ -68,3 +68,5 @@ Thumbs.db
 
 # Local verification logs and captures (session evidence, not committed)
 .logs/
+# GitHub Pages demo build
+apps/desktop/dist-demo/

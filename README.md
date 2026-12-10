@@ -7,6 +7,7 @@
 **Private, fast and honest VPN — built on WireGuard, with apps for Windows, macOS, Linux and Android.**
 
 [![CI](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml/badge.svg)](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml)
+[![Demo](https://img.shields.io/badge/demo-live-d4f25a)](https://abolfazlrwm.github.io/patrik-vpn/)
 ![Status](https://img.shields.io/badge/status-MVP%200.1.0-blue)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
@@ -14,9 +15,13 @@
 ![Kotlin](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-7F52FF?logo=kotlin&logoColor=white)
 ![WireGuard](https://img.shields.io/badge/WireGuard-88171A?logo=wireguard&logoColor=white)
 
+### [▶ Try the live demo](https://abolfazlrwm.github.io/patrik-vpn/)
+
 [Quick start](#quick-start-free-own-server) · [Features](#features) · [Architecture](#architecture) · [Status](#project-status) · [فارسی](README.fa.md)
 
-<img src="docs/images/website-home-en.png" alt="PATRIK VPN website" width="780">
+<a href="https://abolfazlrwm.github.io/patrik-vpn/"><img src="docs/images/demo-connected.png" alt="PATRIK VPN desktop app — interactive demo" width="860"></a>
+
+<sub>The demo runs the real desktop UI in your browser against a simulated service — no install, nothing leaves the page.</sub>
 
 </div>
 
@@ -32,7 +37,7 @@ no account, no PATRIK backend, no cost beyond the server. A one-command script s
 
 <table>
 <tr>
-<td width="38%" valign="top"><img src="docs/images/desktop-sign-in.png" alt="Desktop app"></td>
+<td width="42%" valign="top"><img src="docs/images/website-home-en.png" alt="PATRIK VPN website"><br><sub>Website (English / فارسی, RTL)</sub></td>
 <td valign="top">
 
 ### Why it is different
