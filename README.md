@@ -5,12 +5,15 @@ servers, a unified connection engine with real WireGuard / Xray (VLESS) / OpenVP
 desktop clients (Windows, macOS, Linux), an Android client, a public website with customer
 dashboard, and an admin console.
 
-> **Status: pre-release (0.1.0).** Core flows are implemented and tested — including real
-> WireGuard tunnels established through the API and node agent in automated end-to-end tests —
-> but the product has **not** been independently audited, installers are **unsigned**, and several
-> OS-level features have only been verified by unit tests on this build machine (Windows host).
-> See [TASKS.md](TASKS.md) for the exact verification status of every feature and
-> [SECURITY.md](SECURITY.md) for known limitations.
+> **Status: pre-release (0.1.0).** Core flows are implemented and tested — real WireGuard
+> tunnels through the API and node agent, the Linux platform layer with root in privileged
+> containers (kill switch, DNS/IPv6 leak captures, fail-over, crash recovery), a local staging
+> journey with e-mail, MFA and a backup/restore drill, the OpenVPN library against a real server,
+> and the Android app on an Android 15 emulator. The product has **not** been independently
+> audited, installers are **unsigned**, and the Windows and macOS platform layers have not been run
+> with administrator rights yet (`scripts/verify-windows-elevated.ps1`). See [TASKS.md](TASKS.md)
+> for the verification status of every feature, [docs/verification/](docs/verification/) for the
+> lab reports and [SECURITY.md](SECURITY.md) for known limitations.
 
 ## Features
 

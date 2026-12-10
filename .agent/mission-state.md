@@ -19,6 +19,14 @@
   test, elevated Windows verification script), then P4 (Redis fan-out, authz matrix/IDOR, abuse, fuzz, scanners),
   P2 Android emulator (check accel; heavy), P5 perf, P6 Playwright/axe, P8 final QA.
 
+### Checkpoint 2026-12-10T08:36Z (end of session 2 work; final report follows)
+- Active work this session: 02:43–04:25Z and 06:26–~08:45Z ≈ 4.0 h (a 2 h gap with no activity is not
+  counted). Cumulative ≈ 4.7 h + 4.0 h ≈ 8.7 h of the 10 h budget.
+- Commits: 3580179 (Linux lab), a738dfe (OpenVPN lab), 6af2fd3 (staging journey + CI lab), 19ffb34 (release chain +
+  security hardening), + final commit (Android emulator lab, perf, config reuse fix, node-agent port fix, Android
+  NetworkOnMainThread crash fix, docs).
+- Not done: P6 (Playwright/axe), P7 stretch, version bump/tag (artefacts rebuilt as 0.1.0 dev builds only).
+
 _Last checkpoint: 2026-12-10 ~02:05Z (mission start 2026-12-09 21:26Z; ~4.7 h wall-clock elapsed)._
 
 ## Phase

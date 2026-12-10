@@ -123,6 +123,31 @@ func (e *env) do(method, path, token string, body any, headers ...string) resp {
 	return out
 }
 
+// doNoFatal is do() for goroutines: transport errors become status 0.
+func (e *env) doNoFatal(method, path, token string, body any) resp {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, e.srv.URL+path, rd)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return resp{raw: []byte(err.Error())}
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	out := resp{status: res.StatusCode, raw: raw, header: res.Header}
+	_ = json.Unmarshal(raw, &out.body)
+	return out
+}
+
 func (e *env) expect(r resp, status int, ctx string) resp {
 	e.t.Helper()
 	if r.status != status {

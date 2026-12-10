@@ -23,6 +23,8 @@ with the tests named in TASKS.md; nothing here has been released.
 - Authorization matrix over all 88 operations × 7 principals, cross-user (IDOR) tests, hostile
   request bodies, Redis fan-out across two API replicas, six Go fuzz targets.
 - k6 load test (`scripts/perf-api.ps1`) and docs/PERFORMANCE.md.
+- Android emulator lab (`scripts/android-lab.ps1`, `TestAndroidEmulator`): install, sign-in, connect,
+  in-tunnel ping and DNS, disconnect on Android 15 (x86_64, WHPX).
 
 ### Fixed
 - Linux: DNS required systemd-resolved; stale policy rules after a crash; LAN traffic bypassed the
@@ -39,6 +41,12 @@ with the tests named in TASKS.md; nothing here has been released.
   stop the running service before replacing its binary; crash restart now immediate (0 s) because
   the WFP filters of the kill switch end with the process.
 - Engine: faster dead-peer detection (traffic-stall trigger) shortens outage → fail-over.
+- Android: crash (`NetworkOnMainThreadException`) when an API response body had not fully arrived
+  — the HTTP exchange now runs on `Dispatchers.IO` (found on the emulator).
+- Node agent listened on `PATRIK_NODE_WG_PORT` instead of the port registered in the control plane,
+  making nodes with a non-default port unreachable (found on the emulator).
+- Repeat configuration requests bumped the node's peer-set version (node reload + ~1.5 s wait per
+  connect in the load test); unchanged configurations no longer do.
 
 ## [0.1.0] — 2026-12-10 (pre-release, not published)
 

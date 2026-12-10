@@ -1,102 +1,95 @@
 # Tasks and verification status
 
-_Last updated: 2026-12-10 (0.1.0 pre-release). Statuses follow the project's Definition of Done:
-**Verified** = implemented, integrated, tested here with the results below. Nothing is marked
-verified on the basis of code review alone._
+_Last updated: 2026-12-10, end of session 2 (verification and hardening). Statuses follow the
+project's Definition of Done: **verified** = implemented, integrated and tested here with the
+results below, and the place of verification is named. Nothing is marked verified on the basis of
+code review alone._
 
 ## Status by feature
 
 ### Complete and verified
-| Feature | Evidence |
+| Feature | Evidence (where) |
 | --- | --- |
-| Accounts: registration, login, logout, refresh rotation + reuse detection, lockout, sessions | `TestAuthLifecycle`, `TestPasswordResetRevokesSessions` (real PostgreSQL/Redis) |
-| MFA (TOTP + recovery codes) | `TestMFAEnrollmentAndLogin`, RFC 6238 vectors, replay window tests |
-| Browser cookie refresh requires CSRF header | `TestWebCookieRefreshRequiresCSRFHeader`, web build checked live |
-| Rate limiting per client (IPv4 / IPv6 /64), 429 + Retry-After | `TestRegistrationIsRateLimitedPerClient`, limiter unit tests (memory + Redis) |
-| Devices, plan limits, configuration issuance, node enrollment/peers/heartbeat | `TestDevicesConfigsAndNodes` |
-| Admin RBAC and append-only audit log | `TestAdminRBACAndAudit` |
-| Subscriptions (sandbox provider), upgrades/downgrades/cancel/resume | `TestBillingSandboxLifecycle`; Stripe signature verification unit tests |
-| Support tickets (customer + staff, internal notes) | `TestSupportTickets` |
-| Account export and deletion | `TestAccountDeletionAndExport` |
-| Real WireGuard tunnel through API + node agent, DNS through the tunnel resolver | `TestRealTunnelLifecycle` (backend/e2e) |
-| Automatic failover to a second server | `TestFailoverToSecondServer` |
-| Multi-hop (two nested WireGuard tunnels) | `TestMultihopDoubleTunnel` |
-| WireGuard over VLESS (Xray) | `TestVLESSObfuscatedTransport`, `TestVLESSUDPRoundTrip`, configs validated by the real Xray binary |
-| Route computation: IPv6 leak routes, LAN exclusion, resolver kept in tunnel, split include/exclude | `TestRoutesIPv6LeakProtectionAndLAN` (Go), `TunnelPlannerTest` (Android) |
-| DNS clients (DoT, DoH) | `TestDNSOverTLSAndHTTPS` |
-| OpenVPN profile sanitising and management protocol | `networking/openvpn` tests |
-| Desktop daemon local API (token, Host/Origin checks) | `TestDaemonAPI` |
-| OpenAPI document covers every route | `TestOpenAPICoversEveryRoute`, openapi-spec-validator 0.7.2 |
-| Website + customer dashboard, admin console builds; nonce CSP; fa RTL | `next build` (native and Docker image), live checks of redirects, CSP nonces, RTL |
-| Shared TS packages (API client refresh logic, i18n) | vitest: api-client 6, i18n 4, web 3, admin 1, desktop 3 |
-| API container image + Compose stack | `docker compose build/up`: migrations, health, registration, device, RBAC, metrics |
-| Android build artefacts | debug APK, release APK (unsigned, R8), AAB; 19 JVM unit tests; Lint clean except target-API notice |
-| Desktop installers (Windows) | NSIS and MSI bundles built (unsigned); Rust unit test passes |
+| Accounts: registration, e-mail verification, login, logout, refresh rotation + reuse detection, lockout, sessions | Go integration tests (real PostgreSQL/Redis); local staging journey with real SMTP over STARTTLS to Mailpit |
+| MFA (TOTP + recovery codes) | `TestMFAEnrollmentAndLogin`; staging journey (password-only login refused, TOTP accepted, still enforced after restore) |
+| Authorization: RBAC (5 roles) on every route, cross-user (IDOR) protection | `TestAuthorizationMatrix` (88 operations × 7 principals), `TestCrossUserAccessIsRefused`, `TestAdminRBACAndAudit` |
+| Request hardening: body limits, strict JSON, Content-Type, rate limiting, lockout | `TestHostileRequestBodies`, `TestRegistrationIsRateLimitedPerClient`, `TestAuthLifecycle`; fuzzing of the decoder (60 s) |
+| Devices, plan limits, configuration issuance (incl. concurrent issuance), node enrollment/peers/heartbeat | `TestDevicesConfigsAndNodes`, `TestConcurrentConfigIssuance`, `TestAdminNodeUpdate` |
+| Node peer notifications across API replicas (Redis pub/sub) | `TestPeerNotificationsFanOutAcrossReplicas`: replica B woke 0.6 s after a change on replica A; without Redis only at the 8 s timeout |
+| Subscriptions (sandbox provider), support tickets, account export/deletion | integration tests (see results) |
+| Real WireGuard tunnel through API + node agent, failover, multi-hop, VLESS | backend/e2e (userspace) + Linux lab (kernel WireGuard nodes) |
+| **Linux platform layer** (TUN, policy routing, nftables kill switch, resolv.conf DNS, IPv6 leak blocking, fail-over, crash recovery, cleanup) | `tests/linuxlab` 8/8 — **Linux containers on Docker Desktop's WSL2 kernel 6.18**, not an Ubuntu/Fedora desktop host (no systemd-resolved/NetworkManager) |
+| Local staging journey (register → e-mail → MFA → device → config → tunnel + DNS → disconnect → revoke → node drops peer) and backup/restore drill | `TestLocalStagingJourney` 7/7 (local staging in containers, not a deployment) |
+| OpenVPN library integration (sanitising, lifecycle, status, reconnection, error causes) | `tests/openvpnlab` 6/6 against a real OpenVPN 2.6.23 server in a container |
+| MSI installs, starts, stops and removes the PatrikVPN service | MSI tables read with `scripts/inspect-msi.ps1 -Require` (ServiceInstall/ServiceControl Event 163/MsiServiceConfig SID unrestricted); not installed here |
+| Signed update verification (desktop) | 5 Rust tests with throwaway keys against the real tauri-plugin-updater: genuine accepted; tampered, foreign-key, replayed-older and unversioned rejected |
+| Website + dashboards build, nonce CSP, fa RTL; API image + Compose | session 1 evidence (unchanged code paths) |
+| OpenAPI covers every route | `TestOpenAPICoversEveryRoute` |
+| Android app basic VPN journey | `TestAndroidEmulator` 5/5 — **Android 15 emulator (x86_64, WHPX)**, not a physical device |
 
 ### Implemented but not fully verified
 | Feature | What is missing |
 | --- | --- |
-| Windows tunnel (Wintun), WFP kill switch, DNS | Needs an elevated Windows session; rule rendering is unit-tested only |
-| Linux policy routing, nftables kill switch, resolvectl | Needs root on Linux; rules unit-tested (`TestFirewallRuleRendering`) |
-| macOS utun, pf kill switch, networksetup | Needs macOS host; pf rules unit-tested |
-| Android VPN runtime (consent, connect, failover, lockdown, reboot, hand-over) | No device/emulator in this environment; logic unit-tested |
-| Desktop app end-to-end with the daemon installed as a service | Installer built; service install not run (requires admin) |
-| Stripe live mode, SMTP delivery | No credentials; adapters and signature checks unit-tested |
-| OpenVPN connection via the external client | Profile/management code tested; no OpenVPN server available |
-| Kernel-mode node agent (wgctrl) | Userspace node backend verified in E2E; kernel mode needs a Linux host |
+| Windows tunnel (Wintun), WFP kill switch, DNS, service install | Needs an elevated session: run `scripts/verify-windows-elevated.ps1` (written and compiled, **not run**) |
+| macOS utun, pf kill switch | Needs a macOS host/CI runner |
+| Android VPN runtime beyond the basic journey | Verified on an Android 15 emulator: install, sign-in, connect (node handshake), in-tunnel ping + DNS, disconnect. Not yet: failover, airplane mode, process death, permission revocation, reboot restore, expired subscription |
+| Desktop app UI with the real daemon service | Covered only by the elevated script (not run) |
+| Stripe live mode, real SMTP provider | No credentials (STARTTLS SMTP verified against Mailpit) |
 | Ansible roles, Terraform module | Not applied (no servers/cloud credentials) |
-| Admin console Docker image | Same Dockerfile as the verified website image (`APP=admin`); not built separately |
-| Prometheus/Grafana provisioning | Config files written; monitoring profile not started |
+| Prometheus/Grafana provisioning, admin console image | Not started/built in CONSTRAINED Docker mode |
 
 ### Partially implemented
 | Feature | State |
 | --- | --- |
+| OpenVPN | Library-level only: not wired into the daemon API or the desktop/Android UI (session 1 overstated this) |
 | Split tunnelling | Address-based on desktop, per-app on Android; desktop per-app not implemented |
 | Android protocol support | WireGuard/UDP only; VLESS and multi-hop are desktop-only |
-| Windows kill switch | Cannot be combined with Allow-LAN or VLESS (refused explicitly) |
-| Desktop packaging | NSIS registers the daemon service; MSI does not; DMG/AppImage/DEB require their CI runners |
+| Windows kill switch | Cannot be combined with Allow-LAN or VLESS (refused explicitly); WFP filters live in a dynamic session, so a daemon crash opens a short window until the service restarts (restart now immediate) |
+| Desktop packaging | NSIS + MSI built (unsigned); DMG/AppImage/DEB need their CI runners |
 
 ### Blocked by external dependency
 | Item | Needs |
 | --- | --- |
-| Code signing / notarisation | Authenticode certificate, Apple Developer ID, Android upload key |
-| Signed update verification (Tauri updater) | Release signing key and update host |
+| Code signing / notarisation, production update key | Authenticode certificate, Apple Developer ID, Android upload key, updater key (docs/RELEASING.md) |
 | Production deployment | Domains, TLS, servers, SMTP, Stripe account |
-| govulncheck locally | vuln.go.dev returns 403 from this network (runs in CI instead) |
+| govulncheck locally | vuln.go.dev returns 403 from this network (runs in CI) |
+| gosec locally | `go install` blocked (proxy 403 for google.golang.org/api); the official v2.30.0 binary ran > 60 min CPU-bound on this laptop and was stopped; runs in CI (report-only) |
 | Independent security audit / pen test | Third party |
 
 ### Not implemented
-- iOS client.
-- Desktop per-app split tunnelling (Windows needs a WFP callout driver).
-- In-app purchases (subscriptions are managed on the website).
+- iOS client; desktop per-app split tunnelling (Windows needs a WFP callout driver); in-app purchases.
 
-## Test results (2026-12-10, this machine: Windows 11, Go 1.26.1, Node 24, JDK 21)
+## Test results (session 2, 2026-12-10, Windows 11 laptop, Go 1.26, Node 24, Rust stable, JDK 21)
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Go (unit + integration + E2E) | `go test ./... -count=1` with `PATRIK_REQUIRE_INTEGRATION=1` | **53 tests, 12 packages, 0 failed, 0 skipped** (E2E 37 s) |
+| Go unit + integration + E2E | `go test ./... -count=1` (`PATRIK_REQUIRE_INTEGRATION=1`) | **71 tests, 15 packages, 0 failed, 0 skipped** (log `.cache/logs/s2-go-full.json`) |
 | Go static analysis | `go vet ./...`, `staticcheck ./...` | clean |
+| Linux lab | `go test -tags linuxlab -run TestLinuxPlatformLab ./tests/linuxlab` | 8/8 PASS (docs/verification/linux-platform-lab.md) |
+| Local staging journey | `go test -tags linuxlab -run TestLocalStagingJourney ./tests/linuxlab` | 7/7 PASS |
+| OpenVPN lab | `go test -tags openvpnlab ./tests/openvpnlab` | 6/6 PASS (docs/verification/openvpn-lab.md) |
+| Authorization/abuse/fan-out | `go test -run 'TestAuthorizationMatrix|TestCrossUserAccessIsRefused|TestHostileRequestBodies|TestAdminNodeUpdate|TestPeerNotificationsFanOutAcrossReplicas|TestConcurrentConfigIssuance' ./backend/internal/app` | all PASS |
+| Fuzzing (60 s each) | `go test -fuzz` on FuzzSanitizeProfile, FuzzManagementLines, FuzzTunnelConfig, FuzzResolve, FuzzParseUpstream, FuzzDecodeJSON | 2 defects found and fixed, then all 6 ran 60 s clean (log `.cache/logs/s2-fuzz*.txt`) |
+| Rust (desktop shell) | `cargo test` | 6 passed (5 updater tests + path allow-list) |
+| Android JVM + Lint | `gradlew testDebugUnitTest lintDebug` | 19 tests pass; Lint 0 errors, 1 warning (OldTargetApi) |
 | TypeScript | `pnpm -r typecheck`, `pnpm -r test` | 6 packages type-check; 17 tests pass |
-| Android | `gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease` | 19 tests pass; Lint 0 errors, 1 warning (OldTargetApi); APK/AAB built |
-| Rust (desktop shell) | `cargo test` | 1 test passes (daemon path allow-list) |
-| OpenAPI | openapi-spec-validator 0.7.2 | valid, 88 operations, unique operationIds |
-| Dependency scan | osv-scanner 2.7.1 | Go 0 · npm 0 · Android runtime 0 · Cargo 7 informational (unmaintained) · AGP lint tool 6 (build-time only) |
-| Secret scan | regex scan of all tracked files | no credentials; only test fixtures (public WireGuard key, zero test key, CI-only DB password) |
-| Docker | `docker compose build api web`, smoke tests | API and website images run and answer correctly (details in DEPLOYMENT.md) |
-
-Performance: no load or throughput benchmarks were run; no performance numbers are claimed.
+| MSI inspection | `scripts/inspect-msi.ps1 -Require` | PASS |
+| Secret scan | gitleaks v8.24.3, full history (12 commits) | no leaks |
+| Load test | `scripts/perf-api.ps1` (k6 2.4.0) | docs/PERFORMANCE.md |
+| Android emulator | `scripts/android-lab.ps1` (Android 15 x86_64, WHPX) | **5/5 PASS** after 2 fixes (docs/verification/android-emulator.md) |
 
 ## Known issues
-- Android `targetSdk` is 36 (latest is 37); raise after testing on Android 17.
-- Next.js standalone output depends on the monorepo root being the build context (Dockerfile does this).
-- Several node long-poll replicas: a change made on another API replica can take up to the poll
-  timeout (≤ 25 s) to reach a node (in-process broker).
-- `chrono`, `zbus_names`, `zvariant*` crates (via Tauri) are flagged unmaintained upstream.
+- Windows: WFP kill-switch filters end with the daemon process (dynamic session); measured only by
+  the elevated script once it is run.
+- Android `targetSdk` is 36 (latest 37). Android has no app-level kill switch.
+- Updater: Tauri CLI 2.13 `signer sign` does not record the version in the signature; production
+  signing must add it or build with `PATRIK_UPDATER_REQUIRE_SIGNED_VERSION=false` (docs/RELEASING.md).
+- Configuration requests are serialised per node (row lock) — fine at the measured load; revisit for
+  very large nodes.
 
 ## Next steps
-1. Run the desktop app with the daemon service on Windows (admin) and perform leak/kill-switch tests;
-   repeat on Linux and macOS CI runners with privileges.
-2. Run the Android app on an emulator/device against a staging API and node (checklist in ROADMAP.md).
-3. Obtain signing credentials; add the Tauri updater with signature verification.
-4. Stand up staging (Terraform + Ansible), configure SMTP and Stripe test mode, run a restore drill.
+1. Run `scripts/verify-windows-elevated.ps1` from an elevated PowerShell and send back the log.
+2. Move Docker Desktop's disk image to D: (FULL Docker mode) and rerun the labs in CI (`linux-lab` job).
+3. Create the release/updater keys and signing certificates (docs/RELEASING.md), then tag a release.
+4. Wire OpenVPN into the daemon API and UI if it remains a product requirement.
 5. Commission an independent security review.

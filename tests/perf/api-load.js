@@ -25,7 +25,7 @@ export const options = {
   setupTimeout: "5m",
   summaryTrendStats: ["avg", "min", "med", "p(90)", "p(95)", "p(99)", "max"],
   scenarios: {
-    agents: { executor: "constant-vus", vus: NODES, duration: "150s", exec: "agent", startTime: "0s" },
+    agents: { executor: "constant-vus", vus: 1, duration: "150s", exec: "agent", startTime: "0s" },
     login: { executor: "constant-vus", vus: 8, duration: "30s", exec: "login", startTime: "5s" },
     servers: { executor: "constant-vus", vus: 50, duration: "30s", exec: "servers", startTime: "40s" },
     config: { executor: "constant-vus", vus: USERS, duration: "30s", exec: "config", startTime: "75s" },
@@ -34,6 +34,19 @@ export const options = {
   thresholds: {
     "http_req_failed{scenario:servers}": ["rate<0.01"],
     "http_req_failed{scenario:heartbeat}": ["rate<0.01"],
+    // Lenient bounds; they exist so the summary reports each endpoint separately.
+    "http_req_duration{name:login}": ["p(99)<60000"],
+    "http_req_duration{name:servers}": ["p(99)<60000"],
+    "http_req_duration{name:config_first}": ["p(99)<60000"],
+    "http_req_duration{name:config_reuse}": ["p(99)<60000"],
+    "http_req_duration{name:heartbeat}": ["p(99)<60000"],
+    "http_reqs{name:login}": ["count>0"],
+    "http_reqs{name:servers}": ["count>0"],
+    "http_reqs{name:config_first}": ["count>0"],
+    "http_reqs{name:config_reuse}": ["count>0"],
+    "http_reqs{name:heartbeat}": ["count>0"],
+    "http_req_failed{name:login}": ["rate<1"],
+    "http_req_failed{name:config_reuse}": ["rate<1"],
   },
 };
 
@@ -92,16 +105,19 @@ export function setup() {
   return { nodes, servers, users };
 }
 
-// Simulated node agent: long-poll for peer-set changes (acknowledging the
-// applied version) and send a heartbeat every iteration.
+// Simulated node agents (one VU serves every node so none is left without
+// heartbeats): poll for peer-set changes, acknowledging the applied version,
+// and send a heartbeat, about twice per second per node.
 export function agent(data) {
-  const cred = data.nodes[(exec.vu.idInTest - 1) % data.nodes.length];
-  let since = 0;
+  const since = data.nodes.map(() => 0);
   const end = Date.now() + 145000;
   while (Date.now() < end) {
-    const res = http.get(`${BASE}/v1/node/peers?since=${since}&wait=5`, { headers: headers(cred), tags: { name: "agent_peers" }, timeout: "15s" });
-    if (res.status === 200) since = res.json("version");
-    post("/v1/node/heartbeat", { agent_version: "perf", load_percent: 5, peers: [] }, cred, { name: "agent_heartbeat" });
+    data.nodes.forEach((cred, i) => {
+      const res = http.get(`${BASE}/v1/node/peers?since=${since[i]}&wait=0`, { headers: headers(cred), tags: { name: "agent_peers" } });
+      if (res.status === 200) since[i] = res.json("version");
+      post("/v1/node/heartbeat", { agent_version: "perf", load_percent: 5, peers: [] }, cred, { name: "agent_heartbeat" });
+    });
+    sleep(0.5);
   }
 }
 

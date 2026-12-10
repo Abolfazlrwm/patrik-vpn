@@ -4,11 +4,13 @@ import java.io.IOException
 import java.time.Duration
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -235,6 +237,13 @@ class ApiClient(
             else -> null
         }
         builder.method(method, body)
+        // The body is read here, so the whole exchange must run off the main
+        // thread: reading a body that has not fully arrived from Main threw
+        // NetworkOnMainThreadException (crash found on the emulator).
+        return withContext(Dispatchers.IO) { execute(builder) }
+    }
+
+    private suspend fun execute(builder: Request.Builder): RawResponse {
         return try {
             http.newCall(builder.build()).await().use { response ->
                 val text = response.body.string()

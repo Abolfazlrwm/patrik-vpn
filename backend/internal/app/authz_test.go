@@ -406,3 +406,65 @@ func TestAdminNodeUpdate(t *testing.T) {
 	}
 	e.expect(e.do("PATCH", "/v1/admin/nodes/"+n.id, op.access, map[string]any{"status": "active", "capacity": 100}), 204, "both")
 }
+
+// TestConcurrentConfigIssuance: many devices asking for their first
+// configuration on the same node at once must all get distinct addresses
+// (found by the k6 load test: concurrent first issuance failed with 503).
+func TestConcurrentConfigIssuance(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	op := e.makeStaff("concurrency-ops@example.com", "infra_operator")
+	n := e.provisionNode(op, "Prague", "CZ", "free", false, "10.73.0.0/24", "fd73::/64")
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go e.ackLoop(ctx, n, &wg)
+	defer func() { cancel(); wg.Wait() }()
+
+	const clients = 12
+	type issued struct {
+		status int
+		addr   string
+		raw    string
+	}
+	results := make(chan issued, clients)
+	var reqs []map[string]any
+	var tokens []string
+	for i := 0; i < clients; i++ {
+		u := e.register(fmt.Sprintf("concurrent-%d@example.com", i), "desktop")
+		e.verifyEmail(u)
+		_, pub := wgKeypair(t)
+		dev := e.expect(e.do("POST", "/v1/devices", u.access, map[string]any{"name": "laptop", "platform": "linux", "wg_public_key": pub}), 201, "device")
+		reqs = append(reqs, map[string]any{"device_id": dev.str("id"), "server_id": n.serverID, "protocol": "wireguard"})
+		tokens = append(tokens, u.access)
+	}
+	start := make(chan struct{})
+	var issue sync.WaitGroup
+	for i := 0; i < clients; i++ {
+		issue.Add(1)
+		go func(i int) {
+			defer issue.Done()
+			<-start
+			r := e.doNoFatal("POST", "/v1/vpn/config", tokens[i], reqs[i])
+			addrs, _ := r.get("config", "interface", "addresses").([]any)
+			a := ""
+			if len(addrs) > 0 {
+				a, _ = addrs[0].(string)
+			}
+			results <- issued{r.status, a, string(r.raw)}
+		}(i)
+	}
+	close(start)
+	issue.Wait()
+	close(results)
+	seen := map[string]bool{}
+	for r := range results {
+		if r.status != 200 {
+			t.Errorf("concurrent issuance failed: %d %s", r.status, r.raw)
+			continue
+		}
+		if seen[r.addr] {
+			t.Errorf("address %s issued twice", r.addr)
+		}
+		seen[r.addr] = true
+	}
+}

@@ -86,6 +86,16 @@ func main() {
 			if err != nil {
 				return nil, err
 			}
+			// Clients are told the port stored in the control plane, so listen
+			// there; PATRIK_NODE_WG_PORT is only the fallback for old state.
+			listenPort := wgPort
+			if st.WGPort > 0 {
+				if st.WGPort != wgPort {
+					log.Warn("PATRIK_NODE_WG_PORT differs from the port registered in the control plane; using the registered port",
+						"env_port", wgPort, "registered_port", st.WGPort)
+				}
+				listenPort = st.WGPort
+			}
 			if mode == "userspace" {
 				gws, err := st.Gateways()
 				if err != nil {
@@ -99,9 +109,9 @@ func main() {
 					}
 					bind = wireguard.NewAddrBind(addr)
 				}
-				return nodeagent.NewUserspace(key, wgPort, gws, bind, log)
+				return nodeagent.NewUserspace(key, listenPort, gws, bind, log)
 			}
-			return nodeagent.NewKernel(iface, key, wgPort)
+			return nodeagent.NewKernel(iface, key, listenPort)
 		},
 	})
 	if err != nil {

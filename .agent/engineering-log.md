@@ -66,3 +66,29 @@
   WSL crash dump 440 MB created by my Docker restart), stopped my Gradle/Kotlin daemons, restarted Docker Desktop
   (CLI restart hung; `docker desktop stop --force` + `start` worked). GOMODCACHE/PIP cache now redirected to D: by devenv.ps1.
   No further Docker builds this session. User must be told: move Docker's disk image to D: and/or free C:.
+
+## Session 2 (2026-12-10, 02:43Z → ~08:30Z; ~2 h idle gap 04:25–06:26Z not counted as work)
+- Baseline green (Go 53 tests/12 pkgs, vet, staticcheck, TS 17 tests, Rust 1 test).
+- P1 Linux lab (privileged containers, kernel WireGuard): 8/8 PASS after 5 fixes (resolv.conf DNS fallback, crash
+  leftovers, wg-quick suppress_prefixlength LAN bypass, UUID byte arrays in admin map responses, faster dead-peer
+  detection). Commit 3580179.
+- P1b OpenVPN lab (real OpenVPN 2.6 server, runtime PKI): 6/6 PASS after 5 fixes (hold release on every restart,
+  EXITED state, reconnect counter, certificate-failure cause + fail-fast, bounded writes). Commit a738dfe.
+- P1c local staging journey (Mailpit STARTTLS, MFA, real tunnel, revoke → handshake_timeout, pg_dump/pg_restore drill):
+  7/7 PASS first run. CI linux-lab job. Commit 6af2fd3.
+- P3: MSI WiX service component (ICE102 on WiX failure actions → service sets its own recovery actions), MSI table
+  inspection PASS; Tauri updater + 5 Rust tests (tamper/foreign key/replay/unversioned rejected); Tauri CLI 2.13
+  `signer sign` writes no version into the trusted comment (verified with a throwaway key) → documented +
+  PATRIK_UPDATER_REQUIRE_SIGNED_VERSION switch; idempotent `patrik-daemon install`, NSIS stops service first,
+  0 s crash restart; TestWindowsHost + verify-windows-elevated.ps1 (not run: needs elevation).
+- P4: authz matrix (88 ops × 7 principals) found PATCH /v1/admin/nodes/{id} 500 on every call (untyped $2 in
+  WHERE); bodies without Content-Type accepted → 415 now; IDOR + hostile body tests pass; Redis fan-out between two
+  replicas 0.6 s vs 8 s timeout without Redis. Fuzz (60 s each, 6 targets): OpenVPN sanitizer bypass via quoted/
+  escaped directive names (security), ParseUpstream accepted malformed addresses — both fixed. gitleaks (history):
+  no leaks. gosec: go install blocked (proxy 403 for google.golang.org/api); release binary v2.30.0 (checksum ok) ran
+  > 60 min CPU-bound on this machine and was stopped; added to CI (report-only). Commit 19ffb34.
+- P5: k6 2.4.0. Run 1 exposed a script bug (agents mapped by global VU id → 2 nodes offline → 503); run 3 numbers in
+  docs/PERFORMANCE.md; found config re-request bumping the node peer version (1.45 s p50 for unchanged config) →
+  fixed in ensureConfig.
+- P2: emulator 36.x + android-35 x86_64 image on D:, WHPX usable; AVD patrik35; debug APK for 10.0.2.2:18480;
+  TestAndroidEmulator (uiautomator-driven) — see TASKS.md for the result.

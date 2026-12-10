@@ -88,26 +88,41 @@ truncated (/24 IPv4, /48 IPv6) in security events. Connection history is opt-in 
 days by default. Analytics and marketing are opt-in flags. Users can export or delete their data.
 Clients send no device model or OS build in their User-Agent (Android sends only the app version).
 
-## Security testing performed (this release)
+## Security testing performed
 
 | Check | Result |
 | --- | --- |
-| Authentication, authorization, abuse tests | Integration tests against real PostgreSQL/Redis: lockout, reuse detection, MFA, RBAC denials, rate limiting (429 + Retry-After), suspended accounts, foreign-ID access |
-| Real-tunnel E2E | Tunnels, in-tunnel DNS, failover, multi-hop and VLESS verified through API + node agent (userspace WireGuard) |
-| Route / leak logic | Unit tests for IPv6 leak routes, LAN exclusion, resolver routes (Go and Android) |
-| Static analysis | `go vet` and `staticcheck` clean; Android Lint clean except `OldTargetApi` (target 36, see limitations); TypeScript strict type-checks |
-| Dependency scan (osv-scanner 2.7.1, OSV database) | Go modules: 0 · npm (pnpm): 0 · Android runtime/compile classpaths: 0 · Cargo: 7 informational "unmaintained" advisories (chrono RUSTSEC-2026-0543; zbus_names, zvariant, zvariant_derive RUSTSEC-2026-0370/0371/0372 — transitive via Tauri, no known exploit) · Android build tooling: 6 advisories in AGP 9.5.3's bundled lint classpath (guava, commons-lang3, httpclient, bouncycastle) — build machine only, not shipped |
-| govulncheck | Not run: vuln.go.dev returned HTTP 403 from the build network; osv-scanner covered Go modules instead |
-| Secret scan | Repository scanned for keys/tokens before commit (see TASKS.md) |
+| Authorization matrix | Every documented operation (88) called as anonymous, customer and each of the 5 staff roles with random IDs: no route reachable without its permission, node routes reject user tokens, no 5xx (`TestAuthorizationMatrix`) — it found `PATCH /v1/admin/nodes/{id}` failing with 500 on every call (fixed) |
+| Cross-user access (IDOR) | User B cannot read or change user A's devices, configurations, tickets or sessions by ID; A's data unchanged (`TestCrossUserAccessIsRefused`) |
+| Abuse | Oversized (413), malformed, trailing-garbage, unknown-field, wrong-type, deeply nested bodies and form/missing content types (415) refused without server errors; lockout, refresh-token reuse detection and rate limits covered by existing integration tests |
+| Fuzzing | 6 Go fuzz targets, 60 s each, after fixes: OpenVPN profile sanitiser and management parser, tunnel configuration, DNS resolver (wire format), DNS upstream parser, JSON request decoder |
+| Real-system leak tests | Linux (containers on Docker Desktop's WSL2 kernel): DNS only via the tunnel, IPv6 blocked, kill switch during node outage and after `kill -9` — 0 leaked packets captured on the outer interface. Windows: elevated script written, **not run** |
+| Update integrity | Signed-update tests with throwaway minisign keys: tampered artefact, foreign key, replayed older release and unversioned signature are rejected |
+| Secret scan | gitleaks v8.24.3 over the full git history: no leaks |
+| Static analysis | `go vet`, `staticcheck` clean; gosec: see limitations |
+| Dependency scan (session 1) | osv-scanner: Go 0 · npm 0 · Android runtime 0 · Cargo 7 informational "unmaintained" advisories (via Tauri) · AGP lint tooling 6 (build machine only) |
 
-Not performed: penetration test, kill-switch/leak tests on real Windows/macOS/Linux hosts with
-elevated privileges, Android device tests, fuzzing, independent audit.
+Not performed: penetration test, macOS tests, Windows tests with elevation, Android device tests
+beyond the emulator run, independent audit.
 
 ## Known limitations
 
+- **Fixed in session 2 (security relevant):** the OpenVPN profile sanitiser could be bypassed with
+  quoted or escaped option names (`"up"`, `u\p`, `'plugin'`), a leading BOM or an inline tag with
+  trailing text — OpenVPN would have executed such directives with the service's privileges. The
+  integration is library-only (not reachable from the product UI), so no shipped build was exposed.
+  JSON bodies without a Content-Type are now refused (415).
+- **Windows kill switch during a daemon crash:** the WFP filters (wireguard-windows firewall) live in
+  a dynamic session owned by the daemon process; if the process dies they disappear until the
+  service restarts and re-applies them. The restart is now immediate; the remaining window is
+  measured by `scripts/verify-windows-elevated.ps1` (not run yet). Use Windows' "always-on"
+  protections or keep the service healthy; persistent/boot-time filters are future work.
+- **gosec** could not be completed locally (see TASKS.md); it runs in CI in report-only mode until the
+  first full triage.
+
 - **Unsigned builds.** Windows installers and Android release artefacts are unsigned; macOS builds
-  were not produced on this machine. Signed update verification (Tauri updater with a public key) is
-  not implemented yet because no release signing key or update host exists.
+  were not produced on this machine. Signed in-app updates are implemented and tested with throwaway
+  keys but compiled in only when a production key and update endpoint exist (docs/RELEASING.md).
 - **Windows kill switch** cannot be combined with "Allow LAN" or the VLESS transport (the WFP rule
   set from wireguard-windows blocks by interface; the engine refuses the combination instead of
   silently weakening it).
@@ -116,10 +131,11 @@ elevated privileges, Android device tests, fuzzing, independent audit.
 - **Android** supports WireGuard over UDP only (no VLESS, no multi-hop). Android has no app-level
   kill switch: without the system "Block connections without VPN" setting, traffic can leave
   unprotected for a moment while switching servers or after a failure.
-- **OS platform code** (Wintun/WFP, nftables/iproute2, pf/utun) is implemented and unit-tested for
-  rule generation but was not exercised with administrator/root privileges in this environment.
+- **OS platform code:** Linux (iproute2/nftables) verified with root in privileged containers;
+  Windows (Wintun/WFP) and macOS (pf/utun) not exercised with administrator/root privileges here.
 - **Multi-hop** hides the exit node from the entry node's view of your traffic contents, but the entry
   node sees your IP and the exit node sees destinations — the same model as other multi-hop VPNs.
-- Rate limiting falls back to in-memory buckets when Redis is not configured (single replica only).
+- Rate limiting and node notifications fall back to in-memory implementations when Redis is not
+  configured (single replica only); with Redis both span replicas (verified with two API instances).
 - Fixed in this release: the desktop engine excluded the tunnel resolver (10.64.0.1) from the tunnel
   when "Allow LAN" was enabled, sending DNS to the local network. Regression tests cover it.

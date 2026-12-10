@@ -244,12 +244,14 @@ func (s *Service) pickNode(ctx context.Context, serverID uuid.UUID, proto string
 // allocates a new one. It returns the node's new peer version.
 func (s *Service) ensureConfig(ctx context.Context, deviceID uuid.UUID, devKey string, n *nodeInfo, proto string) (uuid.UUID, netip.Addr, *netip.Addr, int64, error) {
 	var (
-		cfgID   uuid.UUID
-		addr4   netip.Addr
-		addr6   *netip.Addr
-		version int64
+		cfgID     uuid.UUID
+		addr4     netip.Addr
+		addr6     *netip.Addr
+		version   int64
+		unchanged bool
 	)
 	err := store.WithTx(ctx, s.Pool, func(tx pgx.Tx) error {
+		unchanged = false // WithTx may retry the closure
 		// Serialize allocations per node.
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM vpn_nodes WHERE id = $1 FOR UPDATE`, n.id); err != nil {
 			return err
@@ -265,8 +267,16 @@ func (s *Service) ensureConfig(ctx context.Context, deviceID uuid.UUID, devKey s
 				v6 := netip.MustParseAddr(*a6)
 				addr6 = &v6
 			}
-			if _, err := tx.Exec(ctx, `UPDATE vpn_configurations SET protocol_id = $2 WHERE id = $1`, cfgID, proto); err != nil {
+			tag, err := tx.Exec(ctx, `UPDATE vpn_configurations SET protocol_id = $2 WHERE id = $1 AND protocol_id IS DISTINCT FROM $2`, cfgID, proto)
+			if err != nil {
 				return err
+			}
+			// Re-requesting an unchanged configuration (every connect) must
+			// not force the node to reload its peer set; the client only
+			// waits until the node has applied the current version.
+			if tag.RowsAffected() == 0 {
+				unchanged = true
+				return tx.QueryRow(ctx, `SELECT peer_version FROM vpn_nodes WHERE id = $1`, n.id).Scan(&version)
 			}
 		case err == nil || errors.Is(err, pgx.ErrNoRows):
 			if err == nil { // key rotated since: retire the stale configuration
@@ -313,7 +323,9 @@ func (s *Service) ensureConfig(ctx context.Context, deviceID uuid.UUID, devKey s
 	if err != nil {
 		return uuid.Nil, netip.Addr{}, nil, 0, err
 	}
-	s.Peers.Notify(ctx, []uuid.UUID{n.id})
+	if !unchanged {
+		s.Peers.Notify(ctx, []uuid.UUID{n.id})
+	}
 	return cfgID, addr4, addr6, version, nil
 }
 

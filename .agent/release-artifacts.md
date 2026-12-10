@@ -11,3 +11,17 @@ Built on 2026-12-10 on the development machine (Windows 11). Build outputs are g
 | Windows installer (MSI, unsigned) | `apps/desktop/src-tauri/target/release/bundle/msi/PATRIK VPN_0.1.0_x64_en-US.msi` | 6.7 MB | `d85ffc3425e003aa54e21db20f059b038b55499dbcb869b8bc62dc5282c05da8` |
 
 Not produced here: macOS DMG, Linux AppImage/DEB (need macOS/Linux CI runners), signed builds (no signing credentials).
+
+
+## Session 2 builds (2026-12-10) — verification builds, version 0.1.0, unsigned, not release candidates
+
+| Artefact | Path | Size | SHA-256 | Built |
+| --- | --- | --- | --- | --- |
+| Windows installer (NSIS, unsigned; hooks stop/install the service idempotently) | `apps/desktop/src-tauri/target/release/bundle/nsis/PATRIK VPN_0.1.0_x64-setup.exe` | 5.48 MiB | `7caf1ffeefbf5561eef22baf77833409a3b82a21d22884609ea2a7aacc5c8470` | 06:53Z |
+| Windows installer (MSI, unsigned; WiX ServiceInstall/ServiceControl, tables verified) | `apps/desktop/src-tauri/target/release/bundle/msi/PATRIK VPN_0.1.0_x64_en-US.msi` | 7.22 MiB | `3e0a42a60720ba67bca33e27f5186a5d7932bd58272259b69a729cc4ae91c5a2` | 07:06Z |
+| Android debug APK for the emulator lab (API `http://10.0.2.2:18480`) — lab build only | `apps/android/app/build/outputs/apk/debug/app-debug.apk` | 49.6 MiB | `026c9004bcfb021ed403642d889ccfe167568865b6ec9115c829f218beec5139` | 08:35Z |
+
+The installers predate later session-2 fixes in shared networking code (DNS upstream validation,
+OpenVPN sanitiser) and were built for verification of the service integration; the Android
+release APK/AAB from session 1 predate the `ApiClient` crash fix. Rebuild all release artefacts
+with a version bump before any distribution (docs/RELEASING.md). Nothing is signed.
