@@ -392,13 +392,19 @@ class TunnelController(
         return if (verify(cfg)) null else VpnError("handshake_timeout")
     }
 
-    /** Handshake first, then an answer from the in-tunnel resolver. */
+    /**
+     * A valid WireGuard session first, then an answer from the in-tunnel resolver.
+     *
+     * "Valid" means a handshake within the last [SESSION_VALID_MS]: re-applying an
+     * identical configuration is a no-op in GoBackend, so a retry of the same server
+     * must wait for a *new* handshake instead of trusting the stale one.
+     */
     private suspend fun verify(cfg: TunnelConfig): Boolean {
         val peer = Key.fromBase64(cfg.peer.publicKey)
         val host = probeHost(cfg)
         val name = cfg.health.dnsProbeName
         val deadline = SystemClock.elapsedRealtime() + HANDSHAKE_TIMEOUT_MS
-        while (latestHandshake(peer) == 0L) {
+        while (!sessionValid(peer)) {
             if (SystemClock.elapsedRealtime() > deadline) return false
             // Any packet into the tunnel makes wireguard-go initiate the handshake now.
             if (host != null && name.isNotBlank()) probe(host, name, 700) else delay(300)
@@ -565,6 +571,11 @@ class TunnelController(
         0L
     }
 
+    private fun sessionValid(peer: Key): Boolean {
+        val handshake = latestHandshake(peer)
+        return handshake > 0 && System.currentTimeMillis() - handshake < SESSION_VALID_MS
+    }
+
     private fun probeHost(cfg: TunnelConfig): InetAddress? =
         TunnelPlanner.probeAddress(cfg)?.let { IpPrefix.parseAddress(it) }?.let { InetAddress.getByAddress(it) }
 
@@ -613,6 +624,8 @@ class TunnelController(
         private const val HANDSHAKE_TIMEOUT_MS = 10_000L
         /** WireGuard rejects sessions older than 180 s; allow a margin for rekeying. */
         private const val STALE_HANDSHAKE_MS = 190_000L
+        /** A handshake younger than REKEY_AFTER_TIME (120 s) proves a usable session. */
+        private const val SESSION_VALID_MS = 120_000L
         private const val IDLE_BEFORE_PROBE_MS = 30_000L
         private const val PROBE_INTERVAL_MS = 60_000L
     }

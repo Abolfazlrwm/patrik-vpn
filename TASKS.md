@@ -78,7 +78,7 @@ verified on the basis of code review alone._
 | Go static analysis | `go vet ./...`, `staticcheck ./...` | clean |
 | TypeScript | `pnpm -r typecheck`, `pnpm -r test` | 6 packages type-check; 17 tests pass |
 | Android | `gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease` | 19 tests pass; Lint 0 errors, 1 warning (OldTargetApi); APK/AAB built |
-| Rust (desktop shell) | `cargo test` | see final report |
+| Rust (desktop shell) | `cargo test` | 1 test passes (daemon path allow-list) |
 | OpenAPI | openapi-spec-validator 0.7.2 | valid, 88 operations, unique operationIds |
 | Dependency scan | osv-scanner 2.7.1 | Go 0 · npm 0 · Android runtime 0 · Cargo 7 informational (unmaintained) · AGP lint tool 6 (build-time only) |
 | Secret scan | regex scan of all tracked files | no credentials; only test fixtures (public WireGuard key, zero test key, CI-only DB password) |

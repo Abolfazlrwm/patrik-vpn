@@ -1,31 +1,29 @@
 # Mission State — PATRIK VPN
 
-_Last checkpoint: 2026-12-10 ~00:55Z (mission start 2026-12-09 21:26Z; ~3.5 h wall-clock elapsed)._
+_Last checkpoint: 2026-12-10 ~02:05Z (mission start 2026-12-09 21:26Z; ~4.7 h wall-clock elapsed)._
 
 ## Phase
-Hour 6–9 equivalent: Android client built and unit-tested; OpenAPI completed; security scanning in progress;
-documentation and Docker verification next.
+Release preparation complete for 0.1.0 pre-release (unsigned, unpublished). Final report delivered.
+Remaining work is listed in TASKS.md ("Implemented but not fully verified", "Blocked") and ROADMAP.md.
 
-## Verified so far (evidence in engineering-log.md)
-- Backend: unit + integration tests (real PostgreSQL 17 / Redis 7 containers) pass; `go vet`, `staticcheck` clean.
-- Networking: unit tests incl. real Xray binary; E2E real WireGuard tunnels through API + node agent:
-  lifecycle, failover, multi-hop, VLESS — PASS.
-- OpenAPI 3.1 spec (88 operations) validates with openapi-spec-validator; Go test enforces route coverage both ways.
-- Web + admin (Next.js) built and checked live; desktop (Tauri) NSIS + MSI built (unsigned).
-- Android: debug APK, release APK (unsigned, R8) and AAB built; 19 JVM unit tests pass (CIDR, routes, DNS probe, API client).
-- Dependency scan (osv-scanner via api.osv.dev; vuln.go.dev is 403 from this network):
-  Go 0, npm 0, Cargo 7 "unmaintained" informational (transitive via Tauri), Android runtime 0
-  (6 advisories only in AGP's `androidLintTool` build-time classpath).
+## Verified (see TASKS.md for evidence)
+- Go: 53 tests / 12 packages pass incl. integration (real PostgreSQL/Redis) and 4 real-tunnel E2E tests
+  (lifecycle, failover, multi-hop, VLESS). go vet + staticcheck clean.
+- TypeScript: 6 packages type-check, 17 vitest tests. Rust: 1 test. Android: 19 JVM tests, Lint clean
+  (OldTargetApi only), debug/release APK + AAB built.
+- OpenAPI 3.1 (88 operations) validated; route-coverage test.
+- Docker: API image (FROM scratch) + compose smoke test; website image smoke test (nonce CSP, RTL).
+- Dependency scan (osv-scanner): no runtime vulnerabilities; informational Rust "unmaintained" advisories.
 
-## Implemented, not verified on real OS/devices
-Windows/Linux/macOS tunnel + kill switch platforms, Android on a device/emulator, Stripe live, OpenVPN live,
-Ansible/Terraform apply.
+## Not verified here
+OS-level tunnels/kill switches (needs admin/root and macOS/Linux hosts), Android on device/emulator,
+Stripe/SMTP live, OpenVPN live, kernel-mode node agent, Ansible/Terraform apply, admin image build.
 
-## Known limitations
-Android: WireGuard/UDP only (no VLESS/multi-hop); kill switch = Android Always-on + lockdown (status shown).
-Windows: kill switch cannot combine with Allow-LAN/VLESS; desktop per-app split tunnel not implemented; MSI lacks
-service registration (NSIS does it). All installers unsigned.
-
-## Environment notes
-C: nearly full — always `. .\scripts\devenv.ps1` (+ `. .\scripts\android-env.ps1` for Android).
-Test containers: patrik-test-pg :55432, patrik-test-redis :56379 (.env.test). Do not touch other user containers.
+## Environment warnings (for the next session)
+- C: (system drive) is critically low: Docker Desktop's `docker_data.vhdx` (~21 GB) and the 24 GB
+  system-managed pagefile live there. The drive hit 0 bytes once during a Docker build (Docker VM went
+  read-only; restarted with `docker desktop stop --force` + `start`). Do NOT build Docker images until
+  the user moves Docker's disk image to D: or frees space.
+- Always dot-source `scripts/devenv.ps1` (GOCACHE, GOMODCACHE, TEMP, pip, pnpm, Gradle on D:) and
+  `scripts/android-env.ps1`; run Gradle with `-Dorg.gradle.jvmargs=-Xmx1536m --no-daemon` to limit RAM.
+- Test containers patrik-test-pg / patrik-test-redis are stopped (start them for integration tests).
