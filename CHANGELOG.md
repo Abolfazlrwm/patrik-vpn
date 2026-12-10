@@ -15,6 +15,12 @@ All notable changes are documented here. The project follows [Semantic Versionin
   import, select, delete, DNS-leak warning, ignored-settings notice), English/Persian strings.
 - Fixed the updater CLI acceptance test (an empty key password made the Tauri CLI prompt on stdin).
 - Docs: `docs/QUICKSTART-WINDOWS.md`, next-phase prompt `docs/prompts/phase-2-professional.fa.md`.
+- **One-command WireGuard server** `infrastructure/vpn-nodes/patrik-wg.sh` (install/add/remove/list/show,
+  PresharedKey per client, QR codes, NAT, root-only files) with a container test
+  (`test-patrik-wg.ps1`, 15/15 on ubuntu:24.04) and `docs/SERVER-SETUP.md` (why Vercel cannot host a VPN).
+- Website: builds without an API (Vercel) switch account pages off (redirect to downloads, sign-in hidden,
+  no refresh call); `.vercelignore` allowlist. Not deployed: the supplied Vercel key lacks permission to
+  create projects/deployments (HTTP 403).
 
 Session 3 (source only, not yet runtime-verified): require a signed version for all desktop
 updates, reject offers missing an explicit version, and verify signed bundle bytes and version

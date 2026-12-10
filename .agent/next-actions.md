@@ -1,6 +1,6 @@
-# Next actions — session 5 handoff (2026-12-10T12:06Z)
+# Next actions — session 5 handoff (updated after the Vercel request)
 
-1. **User action that unblocks the next verification:** install `PATRIK VPN_0.1.0_x64-setup.exe` on this PC, import the `.conf` of a real WireGuard server (wg-easy/VPS) and connect; or run `scripts/verify-windows-elevated.ps1` in an elevated PowerShell. Either produces the first evidence for the system-wide Windows tunnel.
-2. Next engineering phase: follow `docs/prompts/phase-2-professional.fa.md` (one-command server install script, Android .conf/QR import, desktop polish, signed 0.2.0 release chain).
-3. Backend regression: start `patrik-test-pg`/`patrik-test-redis` and run `$env:PATRIK_REQUIRE_INTEGRATION="1"; go test ./... -count=1` (not run in session 5; backend unchanged).
-4. Older backlog: see git history of this file (Android emulator extensions, gosec triage, Playwright/axe, persistent WFP filters).
+1. **User:** get any Linux server with a public IPv4 + open UDP port (VPS or free cloud tier; Vercel cannot run a VPN — see docs/SERVER-SETUP.md), run `sudo bash patrik-wg.sh install && sudo bash patrik-wg.sh add laptop`, import `laptop.conf` in the installed desktop app, connect. First real-world evidence for the whole chain.
+2. **User (optional):** for the website on Vercel, create a Vercel access token that may create projects/deployments (the `vck_` key returned 403) and revoke the key pasted in chat. Then: create project `patrik-vpn` (root `apps/web`, Next.js) and deploy; `.vercelignore` is ready.
+3. Engineering: docs/prompts/phase-2-professional.fa.md (Android .conf/QR import, desktop polish, signed 0.2.0).
+4. Backend regression with patrik-test-pg/redis running (not run in session 5; backend unchanged).

@@ -81,7 +81,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
         <div className="flex items-center gap-1">
           <LanguageSwitch locale={locale} />
           <ThemeToggle locale={locale} />
-          {ready && (
+          {ready && process.env.NEXT_PUBLIC_ACCOUNTS !== "0" && (
             <Link href={user ? `/${locale}/dashboard` : `/${locale}/login`} className="ms-1">
               <Button size="sm" variant={user ? "secondary" : "primary"}>
                 {user ? m.nav.dashboard : m.common.signIn}

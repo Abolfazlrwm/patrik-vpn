@@ -40,6 +40,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    if (process.env.NEXT_PUBLIC_ACCOUNTS === "0") {
+      // No API behind this deployment: nobody can be signed in.
+      setReady(true);
+      return;
+    }
     client.refresh().finally(() => alive && setReady(true));
     return () => {
       alive = false;

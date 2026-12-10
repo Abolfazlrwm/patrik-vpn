@@ -29,6 +29,9 @@ code review alone._
 
 ### Implemented but not fully verified
 
+| One-command WireGuard server (`patrik-wg.sh`) — session 5 | Container test 15/15 (`.logs/session5-patrik-wg-test.log`): ubuntu:24.04 apt install, handshake, in-tunnel ping, NAT egress, importer accepts file, revocation. Not run on a real VPS; systemd start path not exercised. |
+| Website on Vercel — session 5 | No-API mode implemented + proxy test; **blocked**: supplied Vercel key returns 403 for project/deployment creation. |
+
 | Desktop own-server mode (import WireGuard `.conf`, no account) — session 5 | Verified on the build machine: parser tests + 40 s fuzz (3.59 M inputs); daemon import → connect with a **real WireGuard handshake incl. PresharedKey** against a userspace server (netstack, not the system-wide Wintun path); wrong PSK never Connected; keys absent from API and DPAPI-sealed on Windows; cached endpoint fallback; installers rebuilt and the built app launches to the sign-in screen with the new option (`.logs/session5-app-launch.png`). **Not verified:** installed service + Wintun/WFP on this host (elevated script not run), real external server. |
 | Feature | What is missing |
 | --- | --- |

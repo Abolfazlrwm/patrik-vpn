@@ -1,0 +1,18 @@
+# Vercel hosts only the public website (apps/web). Allowlist: upload the
+# workspace manifests and the JS packages; never env files, caches, logs or
+# native build outputs.
+/*
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/.npmrc
+!/tsconfig.base.json
+!/apps
+!/packages
+/apps/android
+/apps/desktop/src-tauri
+**/node_modules
+**/.next
+**/dist
+**/.env*
+**/*.log

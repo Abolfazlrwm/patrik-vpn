@@ -11,6 +11,18 @@ afterEach(() => {
 });
 
 describe("website proxy", () => {
+  it("redirects account pages to downloads when the deployment has no API", () => {
+    vi.stubEnv("NEXT_PUBLIC_ACCOUNTS", "0");
+    for (const page of ["login", "register", "dashboard/devices"]) {
+      const res = proxy(request(`/fa/${page}`));
+      expect(res.status).toBe(307);
+      expect(new URL(res.headers.get("location")!).pathname).toBe("/fa/download");
+    }
+    expect(proxy(request("/fa/pricing")).status).toBe(200);
+    vi.stubEnv("NEXT_PUBLIC_ACCOUNTS", "1");
+    expect(proxy(request("/fa/login")).status).toBe(200);
+  });
+
   it("redirects to the negotiated locale", () => {
     const res = proxy(request("/pricing", { "accept-language": "fa-IR,fa;q=0.9,en;q=0.5" }));
     expect(res.status).toBe(307);
