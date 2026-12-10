@@ -371,3 +371,39 @@ func TestAccountDeletionAndExport(t *testing.T) {
 	// The address can be registered again.
 	e.register("heidi@example.com", "web")
 }
+
+// pgx decodes uuid columns into [16]byte when scanning into maps; every
+// map-shaped admin/account response must still expose canonical string IDs
+// (regression: GET /v1/admin/servers returned arrays of numbers).
+func TestMapResponsesUseStringIDs(t *testing.T) {
+	e := newEnv(t, nil)
+	ops := e.makeStaff("ops-ids@example.com", "infra_operator")
+	created := e.expect(e.do("POST", "/v1/admin/servers", ops.access, map[string]any{"name": "IDs", "country_code": "DE", "city": "Berlin", "tier": "free"}), 201, "create server")
+	wantID, _ := created.get("id").(string)
+	servers := e.expect(e.do("GET", "/v1/admin/servers", ops.access, nil), 200, "list servers")
+	list, _ := servers.get("servers").([]any)
+	found := false
+	for _, s := range list {
+		id, ok := s.(map[string]any)["id"].(string)
+		if !ok {
+			t.Fatalf("server id is not a string: %s", servers.raw)
+		}
+		found = found || id == wantID
+	}
+	if !found {
+		t.Fatalf("created server %s missing from %s", wantID, servers.raw)
+	}
+	adm := e.makeStaff("audit-ids@example.com", "admin")
+	audit := e.expect(e.do("GET", "/v1/admin/audit-logs", adm.access, nil), 200, "audit")
+	entries, _ := audit.get("entries").([]any)
+	if len(entries) == 0 {
+		t.Fatalf("no audit entries: %s", audit.raw)
+	}
+	for _, en := range entries {
+		if id, ok := en.(map[string]any)["actor_id"]; ok && id != nil {
+			if _, isString := id.(string); !isString {
+				t.Fatalf("actor_id is not a string: %s", audit.raw)
+			}
+		}
+	}
+}

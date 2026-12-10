@@ -71,7 +71,7 @@ func (h *Handler) loadAlerts(r *http.Request, openOnly bool, limit int) ([]map[s
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	return nonNil(list), err
 }
 
@@ -123,7 +123,7 @@ func (h *Handler) traffic(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	series, err := pgx.CollectRows(rows, pgx.RowToMap)
+	series, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -138,7 +138,7 @@ func (h *Handler) traffic(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	perServer, err := pgx.CollectRows(srows, pgx.RowToMap)
+	perServer, err := pgx.CollectRows(srows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -169,7 +169,7 @@ func (h *Handler) auditLogs(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -186,7 +186,7 @@ func (h *Handler) failedLogins(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	byPrefix, err := pgx.CollectRows(rows, pgx.RowToMap)
+	byPrefix, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -199,7 +199,7 @@ func (h *Handler) failedLogins(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	recent, err := pgx.CollectRows(erows, pgx.RowToMap)
+	recent, err := pgx.CollectRows(erows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -217,7 +217,7 @@ func (h *Handler) staffSessions(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -231,7 +231,7 @@ func (h *Handler) listFlags(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

@@ -115,6 +115,9 @@ func (d *Daemon) Recover(ctx context.Context) {
 	d.mu.Lock()
 	st := d.st
 	d.mu.Unlock()
+	// Routes, rules and DNS changes of a session that died with the previous
+	// process are removed first; the firewall decision follows below.
+	d.cleanupLeftovers()
 	if st.Active && st.KillSwitch && st.LastRequest != nil {
 		d.recovered = true
 		d.Log.Warn("previous session ended unexpectedly; keeping traffic blocked")
@@ -177,6 +180,9 @@ func (d *Daemon) Connect(ctx context.Context, req engine.ConnectRequest) error {
 // Disconnect disconnects; with "always require VPN" traffic stays blocked.
 func (d *Daemon) Disconnect(ctx context.Context) error {
 	err := d.Engine.Disconnect(ctx)
+	// After a crash-recovery block there was no live tunnel to close: make sure
+	// nothing of the dead session is left behind.
+	d.cleanupLeftovers()
 	d.mu.Lock()
 	d.st.Active, d.recovered = false, false
 	settings, last := d.st.Settings, d.st.LastRequest
@@ -188,6 +194,14 @@ func (d *Daemon) Disconnect(ctx context.Context) error {
 		}
 	}
 	return err
+}
+
+func (d *Daemon) cleanupLeftovers() {
+	if c, ok := d.Platform.(platform.LeftoverCleaner); ok {
+		if err := c.CleanupLeftovers(); err != nil {
+			d.Log.Warn("cleaning up a previous session failed", "err", err)
+		}
+	}
 }
 
 // SettingsSnapshot returns the persisted settings.

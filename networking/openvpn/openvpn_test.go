@@ -91,3 +91,16 @@ func TestManagementProtocol(t *testing.T) {
 		t.Fatalf("status: %+v %+v %q", st, c, fatal)
 	}
 }
+
+func TestParseLog(t *testing.T) {
+	flags, msg, ok := ParseLog(">LOG:1702190000,N,VERIFY ERROR: depth=0, error=unable to get local issuer certificate")
+	if !ok || flags != "N" || !strings.HasPrefix(msg, "VERIFY ERROR") {
+		t.Fatalf("got %q %q %v", flags, msg, ok)
+	}
+	if _, _, ok := ParseLog(">STATE:1,CONNECTED,SUCCESS"); ok {
+		t.Fatal("state lines are not log lines")
+	}
+	if _, _, ok := ParseLog(">LOG:broken"); ok {
+		t.Fatal("malformed log line accepted")
+	}
+}

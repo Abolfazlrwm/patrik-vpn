@@ -325,7 +325,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := pgx.CollectRows(rows, pgx.RowToMap)
+		out, err := pgx.CollectRows(rows, store.RowToJSONMap)
 		return nonNil(out), err
 	}
 	result := map[string]any{"profile": pr, "exported_at": time.Now().UTC()}

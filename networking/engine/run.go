@@ -143,6 +143,13 @@ func (e *Engine) monitor(ctx context.Context, sess *session, req ConnectRequest)
 	defer t.Stop()
 	lastHealth := e.opts.Now()
 	healthFailures := 0
+	// Dead-peer detection between scheduled health checks: packets are being
+	// sent but nothing has come back for stallWindow (WireGuard itself retries
+	// a handshake after ~15 s without replies). Persistent keepalives are not
+	// answered, so an idle healthy tunnel only costs one extra probe per
+	// keepalive interval.
+	var lastRx, lastTx uint64
+	var stalledSince time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -155,6 +162,7 @@ func (e *Engine) monitor(ctx context.Context, sess *session, req ConnectRequest)
 		if err := sess.transport.Err(); err != nil {
 			reason = "transport_failed: " + err.Error()
 		}
+		stalled := false
 		if p, ok, err := sess.dev.Peer(sess.peer); err == nil && ok {
 			hs := p.LastHandshake
 			e.mu.Lock()
@@ -167,8 +175,19 @@ func (e *Engine) monitor(ctx context.Context, sess *session, req ConnectRequest)
 			if !hs.IsZero() && now.Sub(hs) > 3*time.Minute+e.opts.MonitorInterval {
 				reason = "handshake_stale"
 			}
+			switch {
+			case p.RxBytes != lastRx:
+				stalledSince = time.Time{}
+			case p.TxBytes != lastTx && stalledSince.IsZero():
+				stalledSince = now
+			}
+			stalled = !stalledSince.IsZero() && now.Sub(stalledSince) >= stallWindow
+			lastRx, lastTx = p.RxBytes, p.TxBytes
 		}
-		if reason == "" && now.Sub(lastHealth) >= e.opts.HealthInterval {
+		// A failed probe is re-checked on the next tick rather than after a
+		// full health interval, so a dead server is detected in seconds.
+		due := now.Sub(lastHealth) >= e.opts.HealthInterval || healthFailures > 0 || stalled
+		if reason == "" && due {
 			lastHealth = now
 			pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 			err := probeDNS(pctx, sess.tunnel.DialContext, sess.cand.Config)
@@ -178,12 +197,13 @@ func (e *Engine) monitor(ctx context.Context, sess *session, req ConnectRequest)
 			}
 			if err != nil {
 				healthFailures++
-				e.log.Warn("health check failed", "failures", healthFailures, "err", err)
+				e.log.Warn("health check failed", "failures", healthFailures, "stalled", stalled, "err", err)
 				if healthFailures >= 2 {
 					reason = "health_check_failed"
 				}
 			} else {
 				healthFailures = 0
+				stalledSince = time.Time{}
 			}
 		}
 		if reason != "" {
@@ -192,6 +212,10 @@ func (e *Engine) monitor(ctx context.Context, sess *session, req ConnectRequest)
 		}
 	}
 }
+
+// stallWindow is how long outgoing traffic may go unanswered before the
+// monitor probes the tunnel outside the regular health interval.
+const stallWindow = 10 * time.Second
 
 // failover replaces a failed session. The firewall policy remains in force
 // throughout so no traffic escapes while no tunnel is up.

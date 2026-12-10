@@ -32,7 +32,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	a, err := app.Build(ctx, cfg, app.Options{})
+	opts := app.Options{}
+	// Local labs register VPN nodes on private container addresses. Ignored in
+	// production (app.Build also refuses it there).
+	if os.Getenv("PATRIK_LAB_ALLOW_PRIVATE_NODE_IPS") == "true" && !cfg.IsProduction() {
+		logger.Warn("LAB MODE: private VPN node addresses are accepted")
+		opts.AllowPrivateNodeIPs = true
+	}
+	a, err := app.Build(ctx, cfg, opts)
 	if err != nil {
 		logger.Error("startup failed", "err", err)
 		os.Exit(1)

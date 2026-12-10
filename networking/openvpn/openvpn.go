@@ -150,6 +150,7 @@ type Session struct {
 	state    State
 	counters Counters
 	fatal    string
+	lastErr  string // most recent error/warning from the OpenVPN log
 	ready    chan struct{}
 	once     sync.Once
 	done     chan struct{}
@@ -211,7 +212,7 @@ func Start(ctx context.Context, binary, profile string) (*Session, error) {
 // attach drives the management protocol on c (also used by tests).
 func (s *Session) attach(ctx context.Context, c net.Conn) error {
 	s.conn = c
-	for _, cmd := range []string{"state on", "bytecount 2", "hold release"} {
+	for _, cmd := range []string{"state on", "bytecount 2", "log on", "hold release"} {
 		if _, err := fmt.Fprintf(c, "%s\n", cmd); err != nil {
 			return err
 		}
@@ -226,13 +227,46 @@ func (s *Session) attach(ctx context.Context, c net.Conn) error {
 		}
 		return nil
 	case <-ctx.Done():
+		if last := s.LastError(); last != "" {
+			return fmt.Errorf("openvpn: not connected: %w (last error: %s)", ctx.Err(), last)
+		}
 		return fmt.Errorf("openvpn: not connected: %w", ctx.Err())
 	}
+}
+
+// ParseLog interprets a >LOG notification ("timestamp,flags,message"); flags
+// contain F (fatal), N (non-fatal error), W (warning), I, D.
+func ParseLog(line string) (flags, msg string, ok bool) {
+	rest, found := strings.CutPrefix(line, ">LOG:")
+	if !found {
+		return "", "", false
+	}
+	f := strings.SplitN(rest, ",", 3)
+	if len(f) != 3 {
+		return "", "", false
+	}
+	return f[1], f[2], true
+}
+
+// LastError returns the most recent error or warning OpenVPN logged (for
+// example a certificate verification failure), or "".
+func (s *Session) LastError() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastErr
 }
 
 func (s *Session) read() {
 	sc := bufio.NewScanner(s.conn)
 	for sc.Scan() {
+		if flags, msg, ok := ParseLog(sc.Text()); ok {
+			if strings.ContainsAny(flags, "FNW") {
+				s.mu.Lock()
+				s.lastErr = msg
+				s.mu.Unlock()
+			}
+			continue
+		}
 		st, c, fatal, ok := ParseLine(sc.Text())
 		if !ok {
 			continue

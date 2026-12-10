@@ -70,6 +70,13 @@ type Policy struct {
 	TunnelDNS         []netip.Addr
 }
 
+// LeftoverCleaner is implemented by platforms that can remove system state a
+// session left behind when it ended without Close (crash, kill -9): policy
+// routes, rules and DNS changes. It never touches the kill-switch firewall.
+type LeftoverCleaner interface {
+	CleanupLeftovers() error
+}
+
 // Firewall enforces a Policy.
 type Firewall interface {
 	Apply(p Policy) error

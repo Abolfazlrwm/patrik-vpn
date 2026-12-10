@@ -93,7 +93,7 @@ func (h *Handler) listServers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

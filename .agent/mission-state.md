@@ -1,5 +1,12 @@
 # Mission State — PATRIK VPN
 
+## Session 2 (resume, verify, harden)
+- Session 2 start: **2026-12-10T02:43:01Z** (budget ~5.3 h → target end ~08:00Z). Cumulative before: ~4.7 h.
+- Start conditions: clean tree at `ea96baf`; C: 12.19 GB free, D: 65.01 GB free; Docker data disk still on C:
+  (`docker_data.vhdx` 21.31 GB) → **Docker mode CONSTRAINED** (small base images, pulls < 500 MB total,
+  no large image builds, keep C: >= 6 GB).
+- `.agent/master-prompt.md` absent → session-2 prompt + repo docs are authoritative.
+
 _Last checkpoint: 2026-12-10 ~02:05Z (mission start 2026-12-09 21:26Z; ~4.7 h wall-clock elapsed)._
 
 ## Phase

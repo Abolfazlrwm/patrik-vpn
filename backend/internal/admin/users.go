@@ -118,7 +118,7 @@ func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	devs, err := pgx.CollectRows(devRows, pgx.RowToMap)
+	devs, err := pgx.CollectRows(devRows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -130,7 +130,7 @@ func (h *Handler) getUser(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	subHistory, err := pgx.CollectRows(subRows, pgx.RowToMap)
+	subHistory, err := pgx.CollectRows(subRows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -356,7 +356,7 @@ func (h *Handler) roles(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

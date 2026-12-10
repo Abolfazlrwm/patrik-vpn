@@ -142,7 +142,7 @@ func (h *Handler) invoices(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -161,7 +161,7 @@ func (h *Handler) payments(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	list, err := pgx.CollectRows(rows, pgx.RowToMap)
+	list, err := pgx.CollectRows(rows, store.RowToJSONMap)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
