@@ -1,5 +1,4579 @@
-openapi: 3.1.0
+# PATRIK VPN API — OpenAPI 3.1. Source of truth for API.md; route coverage is enforced by
+# backend/internal/api/openapi_test.go (every registered route must be documented and vice versa).
+openapi: "3.1.0"
 info:
   title: PATRIK VPN API
-  version: 0.1.0
-paths: {}
+  version: "0.1.0"
+  description: "Control-plane API for PATRIK VPN clients (web, desktop, Android), the admin console and VPN node agents.\n\nAll bodies are JSON (max 1 MiB → 413 `body_too_large`; other content types → 415 `unsupported_media_type`; unknown fields rejected → 400 `invalid_json`). Errors use the `Error` envelope with a stable `code`. Rate-limited operations carry `x-rate-limit` (bucket name) and answer 429 with `Retry-After`. Staff operations list the RBAC permission in `x-required-permission`. Every request gets an `X-Request-ID` response header for support correlation."
+  license:
+    name: Proprietary
+servers:
+  - url: https://api.example.com
+    description: "Production (placeholder — set per deployment)"
+  - url: http://127.0.0.1:8080
+    description: Local development
+tags:
+  - name: Health
+    description: Probes and this document
+  - name: Auth
+    description: Registration, sessions, password and MFA
+  - name: Account
+    description: Profile, privacy, sessions, data export and deletion
+  - name: Devices
+    description: Device registration and keys
+  - name: VPN
+    description: Servers, configuration issuance, recommendations and routing policy
+  - name: Billing
+    description: Plans, subscriptions, invoices and webhooks
+  - name: Support
+    description: Customer support tickets
+  - name: Nodes
+    description: VPN node agent protocol
+  - name: Admin
+    description: Staff console (RBAC)
+paths:
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness probe
+      tags:
+        - Health
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Readiness probe (database and Redis reachable)
+      tags:
+        - Health
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        default:
+          $ref: "#/components/responses/Error"
+  /openapi.yaml:
+    get:
+      operationId: openapi
+      summary: This document
+      tags:
+        - Health
+      security: []
+      responses:
+        "200":
+          description: OpenAPI 3.1 document
+          content:
+            application/yaml:
+              schema:
+                type: string
+  /v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account and start a session
+      tags:
+        - Auth
+      description: "Password policy: 10–128 characters, not a common password, not derived from the e-mail, at least 5 distinct characters. Sends a verification e-mail."
+      security: []
+      x-rate-limit: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                  minLength: 10
+                  maxLength: 128
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - fa
+                client:
+                  type: string
+                  enum:
+                    - web
+                    - desktop
+                    - android
+                    - admin
+                    - cli
+                  default: web
+              required:
+                - email
+                - password
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in (password, then TOTP or recovery code when MFA is enabled)
+      tags:
+        - Auth
+      description: "Errors: `invalid_credentials` (401), `mfa_required` (401, retry with a code), `invalid_mfa_code` (401), `account_locked` (429 + Retry-After), `account_suspended` (403), `not_staff`/`mfa_setup_required` (403, admin client). Native clients pass their stored `device_id` to bind the session to that device."
+      security: []
+      x-rate-limit: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                password:
+                  type: string
+                totp_code:
+                  type: string
+                recovery_code:
+                  type: string
+                client:
+                  type: string
+                  enum:
+                    - web
+                    - desktop
+                    - android
+                    - admin
+                    - cli
+                  default: web
+                device_id:
+                  type:
+                    - string
+                    - "null"
+                  format: uuid
+              required:
+                - email
+                - password
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Rotate the refresh token and issue a new access token
+      tags:
+        - Auth
+      description: Refresh tokens are single-use. Presenting an already-rotated token revokes the whole session (reuse detection).
+      security: []
+      x-rate-limit: refresh
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token:
+                  type: string
+                  description: "Native clients only; browsers send the cookie plus the X-Patrik-CSRF header."
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/verify-email:
+    post:
+      operationId: verifyEmail
+      summary: Confirm an e-mail address with the token from the e-mail
+      tags:
+        - Auth
+      security: []
+      x-rate-limit: verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+              required:
+                - token
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/resend-verification:
+    post:
+      operationId: resendVerification
+      summary: Send a new verification e-mail
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-rate-limit: resend
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      summary: "Request a password-reset e-mail (always 202; no account enumeration)"
+      tags:
+        - Auth
+      security: []
+      x-rate-limit: forgot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+              required:
+                - email
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      summary: Set a new password with a reset token (revokes all sessions)
+      tags:
+        - Auth
+      security: []
+      x-rate-limit: reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 10
+                  maxLength: 128
+              required:
+                - token
+                - new_password
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/password/change:
+    post:
+      operationId: changePassword
+      summary: Change password (revokes other sessions)
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-rate-limit: change
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                current_password:
+                  type: string
+                new_password:
+                  type: string
+                  minLength: 10
+                  maxLength: 128
+              required:
+                - current_password
+                - new_password
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/mfa/setup:
+    post:
+      operationId: mfaSetup
+      summary: Generate a TOTP secret (not active until enabled)
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret:
+                    type: string
+                  otpauth_url:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/mfa/enable:
+    post:
+      operationId: mfaEnable
+      summary: "Activate TOTP with a current code; returns one-time recovery codes"
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-rate-limit: mfa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+              required:
+                - code
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recovery_codes:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/auth/mfa/disable:
+    post:
+      operationId: mfaDisable
+      summary: Disable TOTP (password and current code required)
+      tags:
+        - Auth
+      security:
+        - bearerAuth: []
+      x-rate-limit: mfa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                code:
+                  type: string
+              required:
+                - password
+                - code
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me:
+    get:
+      operationId: getMe
+      summary: Current user's profile and entitlements
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteAccount
+      summary: Delete the account (password and confirmation required)
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                confirm:
+                  type: string
+                  enum:
+                    - DELETE
+              required:
+                - password
+                - confirm
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/profile:
+    patch:
+      operationId: updateProfile
+      summary: Update display name, locale or timezone
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                display_name:
+                  type: string
+                  maxLength: 80
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - fa
+                timezone:
+                  type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/privacy:
+    patch:
+      operationId: updatePrivacy
+      summary: Update privacy preferences
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                analytics_opt_in:
+                  type: boolean
+                marketing_opt_in:
+                  type: boolean
+                connection_history_enabled:
+                  type: boolean
+                  description: Disabling also deletes stored connection history.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/sessions:
+    get:
+      operationId: listSessions
+      summary: Active sessions
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Session"
+                required:
+                  - sessions
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/sessions/{id}:
+    delete:
+      operationId: revokeSession
+      summary: Revoke one session
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/sessions/revoke-others:
+    post:
+      operationId: revokeOtherSessions
+      summary: Revoke every session except the current one
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/security-events:
+    get:
+      operationId: listSecurityEvents
+      summary: Recent security events (logins, MFA, device changes)
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SecurityEvent"
+                required:
+                  - events
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/connections:
+    get:
+      operationId: listConnections
+      summary: Connection history (empty unless enabled by the user)
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  connections:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Connection"
+                required:
+                  - connections
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/export:
+    get:
+      operationId: exportData
+      summary: Export all personal data held for the account (JSON)
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/notifications:
+    get:
+      operationId: listNotifications
+      summary: In-app notifications
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notifications:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Notification"
+                  unread:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/notifications/{id}/read:
+    post:
+      operationId: markNotificationRead
+      summary: Mark a notification as read
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/me/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications as read
+      tags:
+        - Account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/devices:
+    get:
+      operationId: listDevices
+      summary: Registered devices
+      tags:
+        - Devices
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  devices:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Device"
+                required:
+                  - devices
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDevice
+      summary: Register a device by its WireGuard public key
+      tags:
+        - Devices
+      description: "Enforces the plan's device limit (`device_limit_reached`). Native sessions (desktop/android/cli) are bound to the new device. `key_in_use` (409) if the key is already registered."
+      security:
+        - bearerAuth: []
+      x-rate-limit: device-write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                platform:
+                  type: string
+                  enum:
+                    - windows
+                    - macos
+                    - linux
+                    - android
+                    - ios
+                    - other
+                wg_public_key:
+                  type: string
+                client_version:
+                  type: string
+                  maxLength: 32
+              required:
+                - name
+                - platform
+                - wg_public_key
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/devices/{id}:
+    patch:
+      operationId: renameDevice
+      summary: Rename a device
+      tags:
+        - Devices
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+              required:
+                - name
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokeDevice
+      summary: Revoke a device (its configurations and bound sessions end)
+      tags:
+        - Devices
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/devices/{id}/rotate-key:
+    post:
+      operationId: rotateDeviceKey
+      summary: Replace the device's WireGuard public key
+      tags:
+        - Devices
+      security:
+        - bearerAuth: []
+      x-rate-limit: device-write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wg_public_key:
+                  type: string
+              required:
+                - wg_public_key
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/devices/{id}/status:
+    post:
+      operationId: reportDeviceStatus
+      summary: Report a connection event from the client
+      tags:
+        - Devices
+      description: "Updates last-seen; connection rows are stored only when the user enabled connection history."
+      security:
+        - bearerAuth: []
+      x-rate-limit: device-status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                  enum:
+                    - connected
+                    - disconnected
+                    - error
+                    - heartbeat
+                server_id:
+                  type:
+                    - string
+                    - "null"
+                  format: uuid
+                protocol:
+                  type: string
+                rx_bytes:
+                  type: integer
+                tx_bytes:
+                  type: integer
+                error_code:
+                  type: string
+                client_version:
+                  type: string
+              required:
+                - event
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/servers:
+    get:
+      operationId: listServers
+      summary: Server catalogue with status and load
+      tags:
+        - VPN
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Server"
+                required:
+                  - servers
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/protocols:
+    get:
+      operationId: listProtocols
+      summary: Protocols offered by this deployment
+      tags:
+        - VPN
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  protocols:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Protocol"
+                required:
+                  - protocols
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/config:
+    post:
+      operationId: issueConfig
+      summary: Issue (or reuse) the device's configuration for a server
+      tags:
+        - VPN
+      description: "Requires a verified e-mail and a session bound to the device. Errors: `email_not_verified`, `device_not_bound`, `device_limit_exceeded`, `data_limit_reached`, `plan_required` (premium server, obfuscation or multi-hop), `server_maintenance`, `server_unavailable`, `server_full`, `protocol_unavailable`. With `entry_server_id`, `entry` describes the outer (entry) tunnel of a multi-hop chain."
+      security:
+        - bearerAuth: []
+      x-rate-limit: vpn-config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: string
+                  format: uuid
+                server_id:
+                  type: string
+                  format: uuid
+                protocol:
+                  type: string
+                  default: wireguard
+                entry_server_id:
+                  type:
+                    - string
+                    - "null"
+                  format: uuid
+              required:
+                - device_id
+                - server_id
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/config/{id}:
+    delete:
+      operationId: revokeConfig
+      summary: Revoke a configuration (removes the peer from its node)
+      tags:
+        - VPN
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/limits:
+    get:
+      operationId: getLimits
+      summary: Plan limits and usage
+      tags:
+        - VPN
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Entitlements"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/routing-policy:
+    get:
+      operationId: getRoutingPolicy
+      summary: Routing defaults, LAN ranges and privacy-mode definitions
+      tags:
+        - VPN
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoutingPolicy"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/vpn/recommend:
+    post:
+      operationId: recommendServers
+      summary: Score servers from client-measured latency, load, stability and plan
+      tags:
+        - VPN
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                protocol:
+                  type: string
+                country_code:
+                  type: string
+                latencies:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      server_id:
+                        type: string
+                        format: uuid
+                      rtt_ms:
+                        type:
+                          - number
+                          - "null"
+                        minimum: 0
+                        maximum: 60000
+                      failed:
+                        type: boolean
+                limit:
+                  type: integer
+              required:
+                - latencies
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ranking:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ScoreBreakdown"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/status:
+    get:
+      operationId: serviceStatus
+      summary: Public service status
+      tags:
+        - VPN
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceStatus"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/plans:
+    get:
+      operationId: listPlans
+      summary: Available plans and the active payment provider
+      tags:
+        - Billing
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plans:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Plan"
+                  provider:
+                    type: string
+                    enum:
+                      - sandbox
+                      - stripe
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/subscription:
+    get:
+      operationId: getSubscription
+      summary: Current subscription, entitlements and history
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    oneOf:
+                      - $ref: "#/components/schemas/Subscription"
+                      - type: "null"
+                  entitlements:
+                    $ref: "#/components/schemas/Entitlements"
+                  history:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SubscriptionHistoryEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/subscription/checkout:
+    post:
+      operationId: checkout
+      summary: Start a subscription (hosted checkout URL for paid plans)
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      x-rate-limit: billing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id:
+                  type: string
+                locale:
+                  type: string
+                  enum:
+                    - en
+                    - fa
+              required:
+                - plan_id
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - pending
+                  checkout_url:
+                    type: string
+                  subscription:
+                    $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/subscription/change:
+    post:
+      operationId: changePlan
+      summary: Upgrade or downgrade
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      x-rate-limit: billing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id:
+                  type: string
+              required:
+                - plan_id
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/subscription/cancel:
+    post:
+      operationId: cancelSubscription
+      summary: Cancel at the end of the current period
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      x-rate-limit: billing
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/subscription/resume:
+    post:
+      operationId: resumeSubscription
+      summary: Undo a scheduled cancellation
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      x-rate-limit: billing
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  subscription:
+                    $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/billing/invoices:
+    get:
+      operationId: listInvoices
+      summary: Invoices
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoices:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Invoice"
+                required:
+                  - invoices
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/billing/payments:
+    get:
+      operationId: listPayments
+      summary: Payments
+      tags:
+        - Billing
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Payment"
+                required:
+                  - payments
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/webhooks/{provider}:
+    post:
+      operationId: paymentWebhook
+      summary: Payment-provider webhook
+      tags:
+        - Billing
+      security: []
+      description: "Raw provider payload (max 1 MiB). Only the active provider's path is served (others answer 404). Stripe events are accepted only with a valid `Stripe-Signature` (HMAC-SHA256 with timestamp tolerance) and are processed idempotently by event id; a failed handler forgets the id so the provider can retry."
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Payment provider
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - processed
+                      - duplicate
+                      - ignored
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/support/tickets:
+    get:
+      operationId: listMyTickets
+      summary: My support tickets
+      tags:
+        - Support
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ticket"
+                required:
+                  - tickets
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTicket
+      summary: Open a ticket
+      tags:
+        - Support
+      security:
+        - bearerAuth: []
+      x-rate-limit: tickets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                  maxLength: 200
+                body:
+                  type: string
+                  maxLength: 10000
+                priority:
+                  type: string
+                  enum:
+                    - low
+                    - normal
+                    - high
+              required:
+                - subject
+                - body
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/support/tickets/{id}:
+    get:
+      operationId: getMyTicket
+      summary: A ticket with its public messages
+      tags:
+        - Support
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/support/tickets/{id}/messages:
+    post:
+      operationId: replyMyTicket
+      summary: Reply to a ticket
+      tags:
+        - Support
+      security:
+        - bearerAuth: []
+      x-rate-limit: tickets
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  maxLength: 10000
+              required:
+                - body
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/support/tickets/{id}/close:
+    post:
+      operationId: closeMyTicket
+      summary: Close a ticket
+      tags:
+        - Support
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/node/enroll:
+    post:
+      operationId: enrollNode
+      summary: Exchange a one-time enrollment token for a node credential
+      tags:
+        - Nodes
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enrollment_token:
+                  type: string
+                wg_public_key:
+                  type: string
+                agent_version:
+                  type: string
+                ping_port:
+                  type:
+                    - integer
+                    - "null"
+                protocols:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      port:
+                        type: integer
+                      params:
+                        type: object
+                        additionalProperties: true
+              required:
+                - enrollment_token
+                - wg_public_key
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  node_id:
+                    type: string
+                    format: uuid
+                  credential:
+                    type: string
+                    description: "Long-lived node credential (shown once; stored hashed)."
+                  tunnel_ipv4_cidr:
+                    type: string
+                  tunnel_ipv6_cidr:
+                    type:
+                      - string
+                      - "null"
+                  wg_port:
+                    type: integer
+                  relay_port:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/node/peers:
+    get:
+      operationId: nodePeers
+      summary: Long-poll the node's desired peer set
+      tags:
+        - Nodes
+      security:
+        - nodeAuth: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+          description: Last applied version (acknowledges it).
+        - name: wait
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 25
+          description: Seconds to wait for a change.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeerSet"
+        "204":
+          description: No change within the wait period
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/node/heartbeat:
+    post:
+      operationId: nodeHeartbeat
+      summary: Report load and per-peer byte counters
+      tags:
+        - Nodes
+      description: Counters feed usage accounting and data-limit enforcement. No destination or traffic content is reported.
+      security:
+        - nodeAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agent_version:
+                  type: string
+                load_percent:
+                  type: number
+                cpu_percent:
+                  type: number
+                mem_percent:
+                  type: number
+                peers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      public_key:
+                        type: string
+                      rx_bytes:
+                        type: integer
+                      tx_bytes:
+                        type: integer
+                      last_handshake:
+                        type:
+                          - string
+                          - "null"
+                        format: date-time
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  next_heartbeat_seconds:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/overview:
+    get:
+      operationId: adminOverview
+      summary: Fleet, user and security totals
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: overview.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  overview:
+                    $ref: "#/components/schemas/AdminOverview"
+                  recent_alerts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Alert"
+                  generated_at:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/alerts:
+    get:
+      operationId: adminAlerts
+      summary: Infrastructure alerts
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: overview.read
+      parameters:
+        - name: open
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Only unresolved alerts
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alerts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Alert"
+                required:
+                  - alerts
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users:
+    get:
+      operationId: adminListUsers
+      summary: Search and filter users
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.read
+      parameters:
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+          description: E-mail substring
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - active
+              - suspended
+              - deleted
+        - name: plan
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: staff
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUserRow"
+                required:
+                  - users
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}:
+    get:
+      operationId: adminGetUser
+      summary: User detail
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/AdminUserRow"
+                  entitlements:
+                    $ref: "#/components/schemas/Entitlements"
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  active_sessions:
+                    type: integer
+                  subscription_history:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}/suspend:
+    post:
+      operationId: adminSuspendUser
+      summary: Suspend a user (revokes sessions)
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+              required:
+                - reason
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}/unsuspend:
+    post:
+      operationId: adminUnsuspendUser
+      summary: Reactivate a user
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}/subscription:
+    put:
+      operationId: adminSetSubscription
+      summary: Grant or change a manually managed subscription
+      tags:
+        - Admin
+      description: "`provider_managed` (409) when the subscription is billed by a payment provider."
+      security:
+        - bearerAuth: []
+      x-required-permission: users.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                plan_id:
+                  type: string
+                period_days:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+              required:
+                - plan_id
+                - reason
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/AdminUserRow"
+                  entitlements:
+                    $ref: "#/components/schemas/Entitlements"
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  active_sessions:
+                    type: integer
+                  subscription_history:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}/roles:
+    put:
+      operationId: adminSetRoles
+      summary: Replace a user's staff roles
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.roles
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                roles:
+                  type: array
+                  items:
+                    type: string
+                    enum:
+                      - super_admin
+                      - admin
+                      - support_agent
+                      - infra_operator
+                      - analyst
+              required:
+                - roles
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/users/{id}/security-events:
+    get:
+      operationId: adminUserSecurityEvents
+      summary: A user's security events
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: security.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SecurityEvent"
+                required:
+                  - events
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/devices/{id}:
+    delete:
+      operationId: adminRevokeDevice
+      summary: Revoke any user's device
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: devices.revoke
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/roles:
+    get:
+      operationId: adminRoles
+      summary: Roles and their permissions
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: users.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        description:
+                          type: string
+                        permissions:
+                          type: array
+                          items:
+                            type: string
+                required:
+                  - roles
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/servers:
+    get:
+      operationId: adminListServers
+      summary: Servers with their nodes and health
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminServer"
+                required:
+                  - servers
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: adminCreateServer
+      summary: Create a server (location)
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                country_code:
+                  type: string
+                  minLength: 2
+                  maxLength: 2
+                city:
+                  type: string
+                region:
+                  type: string
+                tier:
+                  type: string
+                  enum:
+                    - free
+                    - premium
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - maintenance
+                    - disabled
+                multihop_entry:
+                  type: boolean
+                multihop_exit:
+                  type: boolean
+                latitude:
+                  type:
+                    - number
+                    - "null"
+                longitude:
+                  type:
+                    - number
+                    - "null"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/servers/{id}:
+    patch:
+      operationId: adminUpdateServer
+      summary: Edit a server, toggle maintenance or disable it
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                country_code:
+                  type: string
+                  minLength: 2
+                  maxLength: 2
+                city:
+                  type: string
+                region:
+                  type: string
+                tier:
+                  type: string
+                  enum:
+                    - free
+                    - premium
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - maintenance
+                    - disabled
+                multihop_entry:
+                  type: boolean
+                multihop_exit:
+                  type: boolean
+                latitude:
+                  type:
+                    - number
+                    - "null"
+                longitude:
+                  type:
+                    - number
+                    - "null"
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteServer
+      summary: Delete a server and its nodes
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/servers/{id}/nodes:
+    post:
+      operationId: adminCreateNode
+      summary: "Add a node; returns a one-time enrollment token"
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hostname:
+                  type: string
+                public_ipv4:
+                  type: string
+                public_ipv6:
+                  type: string
+                wg_port:
+                  type: integer
+                tunnel_ipv4_cidr:
+                  type: string
+                tunnel_ipv6_cidr:
+                  type: string
+                capacity:
+                  type: integer
+              required:
+                - hostname
+                - public_ipv4
+                - tunnel_ipv4_cidr
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  enrollment_token:
+                    type: string
+                  enrollment_expires_at:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/nodes/{id}:
+    patch:
+      operationId: adminUpdateNode
+      summary: Change node status or capacity
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - maintenance
+                    - disabled
+                capacity:
+                  type: integer
+                  minimum: 1
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: adminDeleteNode
+      summary: Delete a node
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "204":
+          description: No content
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/nodes/{id}/enrollment:
+    post:
+      operationId: adminReenrollNode
+      summary: Issue a new enrollment token (invalidates the node credential)
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: servers.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enrollment_token:
+                    type: string
+                  enrollment_expires_at:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/traffic:
+    get:
+      operationId: adminTraffic
+      summary: Aggregate traffic report
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: traffic.read
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: bucket
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - hour
+              - day
+        - name: server_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  from:
+                    type: string
+                    format: date-time
+                  to:
+                    type: string
+                    format: date-time
+                  bucket:
+                    type: string
+                  series:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TrafficPoint"
+                  per_server:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/audit-logs:
+    get:
+      operationId: adminAuditLogs
+      summary: Administrative audit log
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: audit.read
+      parameters:
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: actor_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEntry"
+                required:
+                  - entries
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/security/failed-logins:
+    get:
+      operationId: adminFailedLogins
+      summary: Failed sign-ins grouped by address prefix
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: security.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  by_ip_prefix:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  recent:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/security/sessions:
+    get:
+      operationId: adminStaffSessions
+      summary: Active staff sessions
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: security.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/feature-flags:
+    get:
+      operationId: adminListFlags
+      summary: Feature flags
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: flags.read
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  flags:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/FeatureFlag"
+                required:
+                  - flags
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/feature-flags/{key}:
+    put:
+      operationId: adminSetFlag
+      summary: Enable/disable a flag or set its rollout
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: flags.write
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Flag key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled:
+                  type: boolean
+                rollout_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+              required:
+                - enabled
+      responses:
+        "204":
+          description: No content
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/tickets:
+    get:
+      operationId: adminListTickets
+      summary: Support queue
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: tickets.read
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - open
+              - pending
+              - resolved
+              - closed
+        - name: priority
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - low
+              - normal
+              - high
+              - urgent
+        - name: assignee
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - me
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ticket"
+                required:
+                  - tickets
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/tickets/{id}:
+    get:
+      operationId: adminGetTicket
+      summary: Ticket with all messages including internal notes
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: tickets.read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: adminUpdateTicket
+      summary: Assign, prioritise or change status
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: tickets.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - open
+                    - pending
+                    - resolved
+                    - closed
+                priority:
+                  type: string
+                  enum:
+                    - low
+                    - normal
+                    - high
+                    - urgent
+                assignee_id:
+                  type: string
+                  format: uuid
+                unassign:
+                  type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+  /v1/admin/tickets/{id}/messages:
+    post:
+      operationId: adminReplyTicket
+      summary: Reply to the customer or add an internal note
+      tags:
+        - Admin
+      security:
+        - bearerAuth: []
+      x-required-permission: tickets.write
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Resource identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  maxLength: 10000
+                internal:
+                  type: boolean
+              required:
+                - body
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "Access token from login/register/refresh (15-minute lifetime by default). Staff endpoints additionally require the listed permission; admin write actions require a session signed in with MFA."
+    nodeAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "`Node <credential>` issued by /v1/node/enroll (stored hashed server-side)."
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: patrik_rt
+      description: "Browser refresh token (HttpOnly, Secure, SameSite=Strict, Path=/v1/auth/). Requests that use it must also send the `X-Patrik-CSRF: 1` header."
+  responses:
+    BadRequest:
+      description: "Malformed request (`invalid_json`, `invalid_client`, `invalid_webhook`, bad e-mail link token)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: "Missing, invalid or expired credentials (`unauthorized`, `invalid_token`)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Forbidden:
+      description: "Authenticated but not allowed (`forbidden`, `mfa_required` for staff writes, plan/feature errors)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: "Resource does not exist or is not visible to the caller (`not_found`)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: "State conflict (e.g. `email_taken`, `key_in_use`)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: "Validation failure (`validation_failed` with per-field messages in `error.fields`; `weak_password`; `protocol_unavailable`)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: "Rate limited (`rate_limited`, `account_locked`)."
+      headers:
+        Retry-After:
+          description: Seconds to wait
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unavailable:
+      description: "Temporarily unavailable (`server_unavailable`, `server_full`, dependency down)."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error:
+      description: "Error envelope; see `error.code`."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    AdminNode:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hostname:
+          type: string
+        public_ipv4:
+          type:
+            - string
+            - "null"
+        public_ipv6:
+          type:
+            - string
+            - "null"
+        wg_port:
+          type: integer
+        relay_port:
+          type: integer
+        status:
+          type: string
+          enum:
+            - pending
+            - active
+            - maintenance
+            - disabled
+        enrolled:
+          type: boolean
+        last_heartbeat_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        agent_version:
+          type: string
+        load_percent:
+          type: number
+        cpu_percent:
+          type: number
+        mem_percent:
+          type: number
+        active_peers:
+          type: integer
+        capacity:
+          type: integer
+        configured_peers:
+          type: integer
+        peer_version:
+          type: integer
+        applied_version:
+          type: integer
+        tunnel_ipv4_cidr:
+          type: string
+        tunnel_ipv6_cidr:
+          type:
+            - string
+            - "null"
+        protocols:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              port:
+                type: integer
+              enabled:
+                type: boolean
+    AdminOverview:
+      type: object
+      properties:
+        users_total:
+          type: integer
+        users_new_7d:
+          type: integer
+        active_premium_subscriptions:
+          type: integer
+        active_devices:
+          type: integer
+        devices_seen_24h:
+          type: integer
+        nodes_online:
+          type: integer
+        nodes_offline:
+          type: integer
+        nodes_maintenance:
+          type: integer
+        nodes_pending:
+          type: integer
+        connected_peers:
+          type: integer
+        traffic_24h_rx_bytes:
+          type: integer
+        traffic_24h_tx_bytes:
+          type: integer
+        open_tickets:
+          type: integer
+        failed_logins_24h:
+          type: integer
+        open_alerts:
+          type: integer
+    AdminServer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        country_code:
+          type: string
+        city:
+          type: string
+        region:
+          type: string
+        tier:
+          type: string
+          enum:
+            - free
+            - premium
+        status:
+          type: string
+          enum:
+            - active
+            - maintenance
+            - disabled
+        multihop_entry:
+          type: boolean
+        multihop_exit:
+          type: boolean
+        latitude:
+          type:
+            - number
+            - "null"
+        longitude:
+          type:
+            - number
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminNode"
+    AdminUserRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        status:
+          type: string
+          enum:
+            - active
+            - suspended
+            - deleted
+        email_verified:
+          type: boolean
+        mfa_enabled:
+          type: boolean
+        plan_id:
+          type:
+            - string
+            - "null"
+        devices:
+          type: integer
+        roles:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        last_login_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    Alert:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        severity:
+          type: string
+          enum:
+            - info
+            - warning
+            - critical
+        message:
+          type: string
+        node_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        hostname:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    AuditEntry:
+      type: object
+      description: Append-only (enforced by a database trigger).
+      properties:
+        id:
+          type: integer
+        actor_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        actor_email:
+          type: string
+        actor_roles:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        ip_prefix:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    AuthResult:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: "Short-lived JWT (HS256); send as `Authorization: Bearer`."
+        token_type:
+          type: string
+          enum:
+            - Bearer
+        expires_in:
+          type: integer
+          description: Access-token lifetime in seconds.
+        refresh_token:
+          type: string
+          description: "Rotating refresh token, returned to native clients only. Browsers receive it as the HttpOnly `patrik_rt` cookie (Path=/v1/auth/, SameSite=Strict)."
+        session_id:
+          type: string
+          format: uuid
+        user:
+          $ref: "#/components/schemas/UserSummary"
+      required:
+        - access_token
+        - token_type
+        - expires_in
+        - session_id
+        - user
+    ConfigResponse:
+      type: object
+      properties:
+        config:
+          $ref: "#/components/schemas/TunnelConfig"
+        entry:
+          $ref: "#/components/schemas/TunnelConfig"
+        peer_ready:
+          type: boolean
+          description: True once the node agent acknowledged the peer (clients may connect immediately either way).
+      required:
+        - config
+        - peer_ready
+    Connection:
+      type: object
+      description: Client-reported session (only kept when the user enables connection history).
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        device_name:
+          type: string
+        server_name:
+          type:
+            - string
+            - "null"
+        country_code:
+          type:
+            - string
+            - "null"
+        protocol:
+          type:
+            - string
+            - "null"
+        connected_at:
+          type: string
+          format: date-time
+        disconnected_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        rx_bytes:
+          type: integer
+        tx_bytes:
+          type: integer
+        disconnect_reason:
+          type:
+            - string
+            - "null"
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 64
+        platform:
+          type: string
+          enum:
+            - windows
+            - macos
+            - linux
+            - android
+            - ios
+            - other
+        wg_public_key:
+          type: string
+          description: Curve25519 public key, base64. Private keys never reach the API.
+        client_version:
+          type: string
+          maxLength: 32
+        created_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        key_rotated_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        active_configs:
+          type: integer
+        current:
+          type: boolean
+          description: True when this is the device the calling session is bound to.
+    Entitlements:
+      type: object
+      properties:
+        plan_id:
+          type: string
+        plan_name:
+          type: string
+        tier:
+          type: string
+          enum:
+            - free
+            - premium
+        device_limit:
+          type: integer
+        data_limit_bytes:
+          type:
+            - integer
+            - "null"
+          description: "Monthly allowance; null = unlimited."
+        used_bytes:
+          type: integer
+          description: Traffic counted in the current period (node-reported).
+        multihop:
+          type: boolean
+        obfuscation:
+          type: boolean
+        active_devices:
+          type: integer
+        period_end:
+          type:
+            - string
+            - "null"
+          format: date-time
+        subscription_id:
+          type: string
+        status:
+          type: string
+        cancel_at_period_end:
+          type: boolean
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Stable machine-readable error code (see API.md).
+            message:
+              type: string
+              description: Human-readable English message.
+            fields:
+              type: object
+              description: Per-field validation messages.
+              properties: {}
+              additionalProperties:
+                type: string
+          required:
+            - code
+            - message
+      required:
+        - error
+    FeatureFlag:
+      type: object
+      properties:
+        key:
+          type: string
+        enabled:
+          type: boolean
+        description:
+          type: string
+        rollout_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        updated_at:
+          type: string
+          format: date-time
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string
+        amount_cents:
+          type: integer
+        currency:
+          type: string
+        status:
+          type: string
+        period_start:
+          type:
+            - string
+            - "null"
+          format: date-time
+        period_end:
+          type:
+            - string
+            - "null"
+          format: date-time
+        hosted_url:
+          type:
+            - string
+            - "null"
+        issued_at:
+          type: string
+          format: date-time
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+        read_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    Payment:
+      type: object
+      description: "Provider references only; card data never reaches PATRIK servers."
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        amount_cents:
+          type: integer
+        currency:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    PeerSet:
+      type: object
+      properties:
+        version:
+          type: integer
+          description: "Monotonic peer-set version; acknowledge by passing it as `since`."
+        peers:
+          type: array
+          items:
+            type: object
+            properties:
+              public_key:
+                type: string
+              allowed_ips:
+                type: array
+                items:
+                  type: string
+        relays:
+          type: array
+          items:
+            type: object
+            properties:
+              listen_port:
+                type: integer
+              target:
+                type: string
+                description: host:port of the exit node (multi-hop)
+    Plan:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        tier:
+          type: string
+          enum:
+            - free
+            - premium
+        billing_interval:
+          type: string
+          enum:
+            - none
+            - month
+            - year
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        device_limit:
+          type: integer
+        monthly_data_limit_bytes:
+          type:
+            - integer
+            - "null"
+        multihop:
+          type: boolean
+        obfuscation:
+          type: boolean
+    PrivacyMode:
+      type: object
+      properties:
+        id:
+          type: string
+          enum:
+            - standard
+            - enhanced
+            - maximum
+        name:
+          type: string
+        description:
+          type: string
+        settings:
+          $ref: "#/components/schemas/PrivacySettings"
+    PrivacySettings:
+      type: object
+      properties:
+        kill_switch:
+          type: boolean
+        allow_lan:
+          type: boolean
+        dns_mode:
+          type: string
+          enum:
+            - tunnel
+            - tunnel_strict
+        block_ipv6_leaks:
+          type: boolean
+        auto_reconnect:
+          type: boolean
+        prefer_obfuscation:
+          type: boolean
+        multihop:
+          type: boolean
+        key_rotation_hours:
+          type: integer
+        connection_history:
+          type: boolean
+        connect_on_untrusted_networks:
+          type: boolean
+        randomize_local_ports:
+          type: boolean
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        email_verified:
+          type: boolean
+        mfa_enabled:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+        display_name:
+          type: string
+          maxLength: 80
+        locale:
+          type: string
+          enum:
+            - en
+            - fa
+        timezone:
+          type: string
+        analytics_opt_in:
+          type: boolean
+        marketing_opt_in:
+          type: boolean
+        connection_history_enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        entitlements:
+          $ref: "#/components/schemas/Entitlements"
+        current_device_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+    Protocol:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        requires_obfuscation_plan:
+          type: boolean
+        enabled:
+          type: boolean
+    RoutingPolicy:
+      type: object
+      properties:
+        default_allowed_ips:
+          type: array
+          items:
+            type: string
+        lan_ranges:
+          type: array
+          items:
+            type: string
+        never_tunnel:
+          type: array
+          items:
+            type: string
+        privacy_modes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrivacyMode"
+        split_tunnel:
+          type: object
+          properties:
+            cidr_max_entries:
+              type: integer
+            app_based:
+              type: object
+              properties: {}
+              additionalProperties:
+                type: boolean
+            notes:
+              type: object
+              properties: {}
+              additionalProperties:
+                type: string
+        default_mtu:
+          type: integer
+    ScoreBreakdown:
+      type: object
+      properties:
+        server_id:
+          type: string
+          format: uuid
+        score:
+          type: number
+        latency:
+          type: number
+        load:
+          type: number
+        stability:
+          type: number
+        geo:
+          type: number
+        excluded:
+          type: string
+          description: Why the server is not eligible (plan, protocol, offline, capacity).
+    SecurityEvent:
+      type: object
+      properties:
+        id:
+          type: integer
+        kind:
+          type: string
+        ip_prefix:
+          type: string
+        user_agent:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+    Server:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        country_code:
+          type: string
+          minLength: 2
+          maxLength: 2
+        city:
+          type: string
+        region:
+          type: string
+        tier:
+          type: string
+          enum:
+            - free
+            - premium
+        status:
+          type: string
+          enum:
+            - online
+            - offline
+            - maintenance
+        load_percent:
+          type: number
+        protocols:
+          type: array
+          items:
+            type: string
+        multihop_entry:
+          type: boolean
+        multihop_exit:
+          type: boolean
+        latitude:
+          type: number
+        longitude:
+          type: number
+        ping:
+          type: object
+          description: TCP target for client latency measurement.
+          properties:
+            host:
+              type: string
+            port:
+              type: integer
+          required:
+            - host
+            - port
+    ServiceStatus:
+      type: object
+      properties:
+        api:
+          type: string
+        servers_online:
+          type: integer
+        servers_total:
+          type: integer
+        countries:
+          type: array
+          items:
+            type: object
+            properties:
+              country_code:
+                type: string
+              online:
+                type: integer
+              total:
+                type: integer
+        checked_at:
+          type: string
+          format: date-time
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        client_kind:
+          type: string
+          enum:
+            - web
+            - desktop
+            - android
+            - admin
+            - cli
+        device_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        user_agent:
+          type: string
+        ip_prefix:
+          type: string
+          description: "Truncated client address (/24 or /48); full IPs are not stored."
+        mfa:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        current:
+          type: boolean
+    Subscription:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        plan_id:
+          type: string
+        status:
+          type: string
+        provider:
+          type: string
+        current_period_start:
+          type: string
+          format: date-time
+        current_period_end:
+          type:
+            - string
+            - "null"
+          format: date-time
+        cancel_at_period_end:
+          type: boolean
+        canceled_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    SubscriptionHistoryEntry:
+      type: object
+      properties:
+        kind:
+          type: string
+        from_plan:
+          type:
+            - string
+            - "null"
+        to_plan:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        user_id:
+          type: string
+          format: uuid
+        user_email:
+          type: string
+        subject:
+          type: string
+          maxLength: 200
+        status:
+          type: string
+          enum:
+            - open
+            - pending
+            - resolved
+            - closed
+        priority:
+          type: string
+          enum:
+            - low
+            - normal
+            - high
+            - urgent
+        assignee_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        assignee_email:
+          type:
+            - string
+            - "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/TicketMessage"
+    TicketMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author_kind:
+          type: string
+          enum:
+            - customer
+            - staff
+        body:
+          type: string
+        internal:
+          type: boolean
+          description: Staff-only note (never returned to customers).
+        created_at:
+          type: string
+          format: date-time
+    TrafficPoint:
+      type: object
+      description: "Aggregate byte counters per time bucket; no destinations or browsing data are collected."
+      properties:
+        bucket:
+          type: string
+          format: date-time
+        rx_bytes:
+          type: integer
+        tx_bytes:
+          type: integer
+        peak_peers:
+          type: integer
+    TunnelConfig:
+      type: object
+      description: Public parameters only. The client combines them with its locally held private key.
+      properties:
+        config_id:
+          type: string
+          format: uuid
+        server_id:
+          type: string
+          format: uuid
+        server_name:
+          type: string
+        country_code:
+          type: string
+        city:
+          type: string
+        node_id:
+          type: string
+          format: uuid
+        protocol:
+          type: string
+        interface:
+          type: object
+          properties:
+            addresses:
+              type: array
+              items:
+                type: string
+                description: CIDR, e.g. 10.64.0.5/32
+            dns:
+              type: array
+              items:
+                type: string
+            mtu:
+              type: integer
+          required:
+            - addresses
+            - dns
+            - mtu
+        peer:
+          type: object
+          properties:
+            public_key:
+              type: string
+            endpoint:
+              type: string
+              description: host:port
+            allowed_ips:
+              type: array
+              items:
+                type: string
+            persistent_keepalive:
+              type: integer
+          required:
+            - public_key
+            - endpoint
+            - allowed_ips
+        transport:
+          type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - udp
+                - vless
+            vless:
+              $ref: "#/components/schemas/VLESS"
+          required:
+            - type
+        health:
+          type: object
+          properties:
+            probe_ip:
+              type: string
+              description: In-tunnel resolver address.
+            dns_probe_name:
+              type: string
+              description: "Name the node resolver answers; clients report Connected only after it resolves through the tunnel."
+        issued_at:
+          type: string
+          format: date-time
+      required:
+        - config_id
+        - server_id
+        - node_id
+        - protocol
+        - interface
+        - peer
+        - transport
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        email_verified:
+          type: boolean
+        mfa_enabled:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+              - super_admin
+              - admin
+              - support_agent
+              - infra_operator
+              - analyst
+        locale:
+          type: string
+          enum:
+            - en
+            - fa
+      required:
+        - id
+        - email
+        - email_verified
+        - mfa_enabled
+        - roles
+        - locale
+    VLESS:
+      type: object
+      description: Xray VLESS outbound parameters used when transport.type is vless.
+      properties:
+        address:
+          type: string
+        port:
+          type: integer
+        uuid:
+          type: string
+        flow:
+          type: string
+        security:
+          type: string
+          enum:
+            - reality
+            - tls
+        network:
+          type: string
+          enum:
+            - tcp
+            - ws
+            - grpc
+        server_name:
+          type: string
+        fingerprint:
+          type: string
+        reality_public_key:
+          type: string
+        reality_short_id:
+          type: string
+        ws_path:
+          type: string
+        ws_host:
+          type: string
+        grpc_service_name:
+          type: string
+        alpn:
+          type: array
+          items:
+            type: string
+        ca_certificate_pem:
+          type: string

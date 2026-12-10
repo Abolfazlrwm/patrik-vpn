@@ -289,12 +289,6 @@ func Routes(cfg vpnconfig.TunnelConfig, s Settings) ([]netip.Prefix, error) {
 	switch s.SplitTunnel.Mode {
 	case "include":
 		include, _ = vpnconfig.Prefixes(s.SplitTunnel.CIDRs)
-		// DNS servers of the tunnel are always reachable through it.
-		for _, d := range cfg.Interface.DNS {
-			if a, err := netip.ParseAddr(d); err == nil {
-				include = append(include, cidr.HostPrefix(a))
-			}
-		}
 	}
 	var exclude []netip.Prefix
 	exclude = append(exclude, cidr.Multicast()...)
@@ -320,5 +314,26 @@ func Routes(cfg vpnconfig.TunnelConfig, s Settings) ([]netip.Prefix, error) {
 			routes = append(routes, cidr.Subtract([]netip.Prefix{v6}, exclude)...)
 		}
 	}
-	return routes, nil
+	// The tunnel resolver and health-probe address always go through the
+	// tunnel, whatever the split-tunnel mode: tunnel subnets live in private
+	// ranges (e.g. 10.64.0.0/24), which "allow LAN" or an exclude list would
+	// otherwise route to the physical network (a DNS leak and a failed probe).
+	routes = append(routes, tunnelServiceHosts(cfg)...)
+	return cidr.Normalize(routes), nil
+}
+
+// tunnelServiceHosts returns host prefixes for the in-tunnel DNS servers and
+// the health-probe address of cfg.
+func tunnelServiceHosts(cfg vpnconfig.TunnelConfig) []netip.Prefix {
+	var hosts []netip.Prefix
+	addrs := append([]string{}, cfg.Interface.DNS...)
+	if cfg.Health.ProbeIP != "" {
+		addrs = append(addrs, cfg.Health.ProbeIP)
+	}
+	for _, d := range addrs {
+		if a, err := netip.ParseAddr(d); err == nil {
+			hosts = append(hosts, cidr.HostPrefix(a.Unmap()))
+		}
+	}
+	return hosts
 }

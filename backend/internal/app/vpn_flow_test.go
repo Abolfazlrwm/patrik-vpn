@@ -29,7 +29,6 @@ func decodeB32(s string) ([]byte, error) {
 
 type labNode struct {
 	id, credential, serverID string
-	version                  int64
 }
 
 // provisionNode creates a server + node as an infra operator and enrolls it.

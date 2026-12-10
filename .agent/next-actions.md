@@ -1,7 +1,9 @@
-# Next Actions (resume here)
+# Next Actions (in order)
 
-1. Backend Go module: config, store + migrations, auth, accounts, devices, VPN config, nodes, billing, support, admin.
-2. Networking module: engine, WireGuard adapter, DNS, selection, kill-switch rule builders, transports (Xray/VLESS), OpenVPN adapter.
-3. Node agent + real-tunnel E2E test (netstack).
-4. Desktop daemon + Tauri app; website + dashboards; admin app; Android app.
-5. Infra (compose, monitoring, ansible, terraform, CI), security review, docs, final report.
+1. Android lint report review; commit Android client (apps/android) + OpenAPI + engine route fix.
+2. Docs: README, ARCHITECTURE, SECURITY (threat model), API, DEPLOYMENT, CONTRIBUTING, CHANGELOG, ROADMAP, TASKS.
+3. Docker verification: check Docker disk location first; `docker compose build` + `up`, smoke test /healthz,/readyz.
+4. Terraform validate / Ansible syntax check (download binaries into .toolchains).
+5. CI: add osv-scanner job + Android lockfile; keep jobs independent.
+6. Optional if time: Android emulator smoke test (needs WHPX), MSI service registration, desktop per-app split.
+7. Final full test run, release checksums file, final commit, final report (Section 24).

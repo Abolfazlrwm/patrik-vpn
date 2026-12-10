@@ -105,6 +105,16 @@ func TestRoutesIPv6LeakProtectionAndLAN(t *testing.T) {
 	if !covers(routes, "2001:4860:4860::8888") {
 		t.Fatal("IPv6 must be routed into the tunnel (leak protection) even without tunnel IPv6")
 	}
+	// The tunnel resolver sits in a private range; allowing LAN access must not
+	// route DNS to the physical network.
+	if !covers(routes, "10.64.0.1") || covers(routes, "10.1.2.3") {
+		t.Fatalf("tunnel DNS must stay in the tunnel while other LAN ranges are excluded: %v", routes)
+	}
+	// Excluding the resolver's network explicitly still keeps DNS in the tunnel.
+	routes, _ = engine.Routes(cfg, engine.Settings{SplitTunnel: engine.SplitTunnel{Mode: "exclude", CIDRs: []string{"10.64.0.0/16"}}})
+	if !covers(routes, "10.64.0.1") || covers(routes, "10.64.0.9") {
+		t.Fatalf("exclude list must not capture tunnel DNS: %v", routes)
+	}
 	// Exclude mode.
 	routes, _ = engine.Routes(cfg, engine.Settings{SplitTunnel: engine.SplitTunnel{Mode: "exclude", CIDRs: []string{"8.8.8.0/24"}}})
 	if covers(routes, "8.8.8.8") || !covers(routes, "1.1.1.1") {
