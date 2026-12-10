@@ -51,3 +51,27 @@ output hook never reach the interface, so an empty capture means nothing left ou
 - For plain UDP transport the endpoint bypass rule (`to <server> lookup main`) also lets
   non-WireGuard traffic to the server address use the physical route; with the kill switch on it
   is dropped by nftables (only UDP to the endpoint port is allowed).
+
+## Local staging journey (`TestLocalStagingJourney`)
+
+Same lab plus Mailpit v1.27 (SMTP with `--smtp-require-starttls`, certificate from a throwaway
+CA generated at runtime; the API trusts it via `SSL_CERT_FILE` and verifies the host name) and
+the API started with `PATRIK_REQUIRE_EMAIL_VERIFICATION=true`. Called "local staging"; it is not
+a deployment. Web and admin front ends are not part of it (API-driven journey).
+
+```powershell
+go test -tags linuxlab -count=1 -timeout 30m -run TestLocalStagingJourney -v ./tests/linuxlab
+```
+
+Run 2026-12-10T03:58Z: **PASS, 7/7 steps** (418 s, most of it image/binary setup on a loaded
+machine; log `.cache/logs/s2-journey-run1.txt`, evidence `.cache/linuxlab/20261210T035759Z/`):
+
+| Step | Result |
+| --- | --- |
+| register_and_verify_email_via_mailpit | verification mail delivered over STARTTLS, link token accepted (token redacted in evidence) |
+| enable_mfa_and_login_with_totp | 10 recovery codes; password-only login → 401; RFC 6238 code from the next time step → 200 (the enabling code cannot be replayed) |
+| add_device_list_servers_get_config | device registered with the daemon's public key; lab server listed `online`; configuration issued and acknowledged by the node |
+| real_tunnel_state_and_dns | `connected` (node shows the handshake), lab DNS name answered by the in-tunnel resolver, API reached through the tunnel |
+| disconnect | `disconnected` |
+| revoke_device_and_confirm_no_handshake | `DELETE /v1/devices/{id}` → node removed the peer; reconnecting with the old configuration → `handshake_timeout` |
+| backup_and_restore_drill | `pg_dump -Fc` → stop API → `dropdb --force`/`createdb` → `pg_restore` → start API: identical row counts, MFA still enforced; 33 s (see DEPLOYMENT.md §6) |

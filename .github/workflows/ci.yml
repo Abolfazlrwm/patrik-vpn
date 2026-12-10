@@ -61,6 +61,38 @@ jobs:
             GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./backend/cmd/node-agent
           done
 
+  linux-lab:
+    # Real-system verification in privileged containers on the runner's
+    # Docker: kernel WireGuard nodes, the real API, the Linux daemon with
+    # nftables kill switch / DNS / IPv6 / fail-over / crash recovery checks,
+    # the local-staging customer journey (Mailpit, MFA, revoke, backup and
+    # restore drill) and the OpenVPN library against a real OpenVPN server.
+    # Everything stays inside container network namespaces.
+    name: Linux lab (privileged containers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Kernel WireGuard module on the runner
+        run: sudo modprobe wireguard && lsmod | grep -q '^wireguard'
+      - name: Linux platform lab and local-staging journey
+        run: tests/linuxlab/run.sh
+      - name: OpenVPN lab
+        run: go test -tags openvpnlab -count=1 -timeout 20m -v ./tests/openvpnlab
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-lab-evidence
+          path: |
+            .cache/linuxlab/2*
+            .cache/openvpnlab/2*
+          if-no-files-found: ignore
+          retention-days: 14
+
   web:
     name: Web, admin and shared packages
     runs-on: ubuntu-24.04

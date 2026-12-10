@@ -149,6 +149,26 @@ Verify a restore by signing in with a test account, listing servers and issuing 
 If the data keys were rotated after the backup was taken, keep the old key in `PATRIK_DATA_KEYS`
 (non-active) so older ciphertexts still decrypt.
 
+### Drill performed in local staging (2026-12-10)
+
+The automated journey (`go test -tags linuxlab -run TestLocalStagingJourney ./tests/linuxlab`)
+ends with a full drill against the lab's PostgreSQL 17 container, after a real customer journey
+(registration, e-mail verification, MFA, device, tunnel, revocation) has written data:
+
+```bash
+pg_dump -U patrik -d patrik -Fc -f /tmp/patrik.dump      # custom format, compressed
+docker stop patrik-lab-api                                 # no writers during the restore
+dropdb -U patrik --force patrik && createdb -U patrik patrik
+pg_restore -U patrik -d patrik --exit-on-error /tmp/patrik.dump
+docker start patrik-lab-api                                # waits for /readyz
+```
+
+Result (local staging, tiny data set — not a production timing): dump 84.7 kB; row counts of
+`users`, `devices`, `audit_logs` and `security_events` identical before and after; the whole
+sequence including API stop/start took 33 s; after the restore the account still required its
+TOTP code (encrypted MFA secret decrypted with the same `PATRIK_DATA_KEYS`). Evidence:
+`.cache/linuxlab/<run>/backup-restore-drill.txt`.
+
 ## 7. Client releases
 
 | Platform | Build | Signing |
@@ -174,3 +194,13 @@ Signed in-app update verification is not implemented yet (see ROADMAP.md).
   skipped the shared packages' devDependencies (React types) and the root `tsconfig.base.json`.
 - The admin image uses the same Dockerfile (`APP=admin`) and was not built separately. Terraform,
   Ansible, Stripe, SMTP and real VPN nodes have not been exercised (no credentials or servers).
+- **Local staging journey (session 2, Linux containers on Docker Desktop's WSL2 kernel):** API +
+  PostgreSQL + Redis + Mailpit (SMTP with STARTTLS and a runtime test CA, verified by the API) +
+  a kernel-WireGuard node running the real node agent + a Linux client running `patrik-daemon`.
+  Register → verification e-mail delivered and link used → MFA enabled, password-only login
+  refused, TOTP login accepted → device added → server listed online → configuration issued →
+  real tunnel (handshake seen on the node) with DNS answered by the in-tunnel resolver →
+  disconnect → device revoked → node removed the peer within seconds, old configuration fails
+  with `handshake_timeout` → backup/restore drill. 7/7 steps passed
+  (`docs/verification/linux-platform-lab.md`). Web and admin were not part of this journey;
+  real SMTP providers, Stripe, Terraform and public VPS nodes remain unexercised.
