@@ -16,6 +16,15 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "devenv.ps1")
+$desktop = Join-Path $root "apps/desktop"
+$packageVersion = (Get-Content -Raw (Join-Path $desktop "src-tauri/tauri.conf.json") | ConvertFrom-Json).version
+if ($Version -cne $packageVersion) { throw "Daemon version must match Tauri version ($packageVersion)" }
+$extra = @()
+if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+    node (Join-Path $PSScriptRoot "write-updater-config.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "Invalid updater build settings" }
+    $extra = @("--config", "src-tauri/target/patrik-updater.conf.json")
+}
 $bin = Join-Path $root "apps/desktop/src-tauri/binaries"
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 
@@ -33,15 +42,15 @@ if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "WireGu
 Pop-Location
 
 $env:VITE_API_BASE_URL = $ApiBaseUrl
-$extra = @()
-if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-    $extra = @("--config", '{"bundle":{"createUpdaterArtifacts":true}}')
-}
-Push-Location (Join-Path $root "apps/desktop")
+Push-Location $desktop
 pnpm tauri build --bundles nsis @extra
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "NSIS build failed" }
 pnpm tauri build --bundles msi --config src-tauri/tauri.msi.conf.json @extra
 if ($LASTEXITCODE -ne 0) { Pop-Location; throw "MSI build failed" }
+if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+    cargo run --locked --manifest-path src-tauri/Cargo.toml --example verify_update_bundles -- src-tauri/target/release/bundle
+    if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Signed update bundle verification failed" }
+}
 Pop-Location
 Get-ChildItem (Join-Path $root "apps/desktop/src-tauri/target/release/bundle") -Recurse -Include *.exe, *.msi |
     ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash, $_.FullName }

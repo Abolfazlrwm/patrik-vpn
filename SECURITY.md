@@ -97,7 +97,7 @@ Clients send no device model or OS build in their User-Agent (Android sends only
 | Abuse | Oversized (413), malformed, trailing-garbage, unknown-field, wrong-type, deeply nested bodies and form/missing content types (415) refused without server errors; lockout, refresh-token reuse detection and rate limits covered by existing integration tests |
 | Fuzzing | 6 Go fuzz targets, 60 s each, after fixes: OpenVPN profile sanitiser and management parser, tunnel configuration, DNS resolver (wire format), DNS upstream parser, JSON request decoder |
 | Real-system leak tests | Linux (containers on Docker Desktop's WSL2 kernel): DNS only via the tunnel, IPv6 blocked, kill switch during node outage and after `kill -9` — 0 leaked packets captured on the outer interface. Windows: elevated script written, **not run** |
-| Update integrity | Signed-update tests with throwaway minisign keys: tampered artefact, foreign key, replayed older release and unversioned signature are rejected |
+| Update integrity (session-2 client verifier only) | Signed-update tests with throwaway minisign keys: tampered artefact, foreign key, replayed older release and unversioned signature are rejected |
 | Secret scan | gitleaks v8.24.3 over the full git history: no leaks |
 | Static analysis | `go vet`, `staticcheck` clean; gosec: see limitations |
 | Dependency scan (session 1) | osv-scanner: Go 0 · npm 0 · Android runtime 0 · Cargo 7 informational "unmaintained" advisories (via Tauri) · AGP lint tooling 6 (build machine only) |
@@ -121,8 +121,10 @@ beyond the emulator run, independent audit.
   first full triage.
 
 - **Unsigned builds.** Windows installers and Android release artefacts are unsigned; macOS builds
-  were not produced on this machine. Signed in-app updates are implemented and tested with throwaway
-  keys but compiled in only when a production key and update endpoint exist (docs/RELEASING.md).
+  were not produced on this machine. Session 3 removed the compile-time exception for legacy
+  unversioned signatures. The explicit manifest-version check and signed-bundle gate are source
+  changes, not a verified release chain. The update signature authenticates the payload and version,
+  not the release notes or date. See docs/RELEASING.md for the pending checks.
 - **Windows kill switch** cannot be combined with "Allow LAN" or the VLESS transport (the WFP rule
   set from wireguard-windows blocks by interface; the engine refuses the combination instead of
   silently weakening it).

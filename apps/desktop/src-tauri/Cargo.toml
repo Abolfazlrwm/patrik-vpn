@@ -29,6 +29,7 @@ url = "2"
 tauri = { version = "2", features = ["tray-icon", "test"] }
 minisign = "0.7"
 base64 = "0.22"
+tempfile = "3"
 
 [profile.release]
 codegen-units = 1

@@ -26,7 +26,7 @@ The desktop app uses `tauri-plugin-updater`. Updates are compiled in only when t
 `PATRIK_UPDATER_PUBKEY` and `PATRIK_UPDATER_ENDPOINT`; otherwise Settings → Updates says that
 automatic updates are disabled. The plugin verifies the minisign signature of the downloaded
 artefact with the embedded public key before anything is installed; a modified artefact, a
-signature from another key, a replayed older release announced as newer, or (by default) a
+signature from another key, a replayed older release announced as newer, or a
 signature without a signed version are rejected — see the tests in
 `apps/desktop/src-tauri/src/updater.rs` (`cargo test`, run with throwaway keys).
 
@@ -60,14 +60,25 @@ pnpm tauri signer generate -w "$env:USERPROFILE\.patrik-release\patrik-updater.k
 
 ### Signed version (downgrade protection)
 
-The app is built with `requireSignedVersion`: the signature's trusted comment must carry
-`version:<x.y.z>` equal to the manifest's version, so a tampered manifest cannot pair a new version
-number with an older, validly signed installer. **Verified limitation:** `tauri signer sign` from
-Tauri CLI 2.13.0 writes only `timestamp:` and `file:` into the trusted comment (checked with a
-throwaway key on 2026-12-10). Until the release pipeline signs with a versioned trusted comment
-(minisign `-t "timestamp:…\tfile:…\tversion:0.2.0"` with the same key), either sign that way or
-build with `PATRIK_UPDATER_REQUIRE_SIGNED_VERSION=false`, accepting that the only remaining
-downgrade guard is TLS on the update host plus the "only newer versions" comparator.
+`latest.json` is an offer, not a signed manifest. Require an explicit semver `version`; notes and dates are **not** authenticated by the artefact signature. Immediately before installation, the plugin verifies the bytes with the embedded key, verifies the global signature over the trusted comment, and compares its `version:` field with the offer. There is no switch for accepting unversioned signatures.
+
+Use the lockfile-pinned Tauri CLI (2.13.0). Its bundled changelog documents two different signing paths: `tauri build` with `createUpdaterArtifacts` signs with the configured app version; standalone `tauri signer sign` needs `--app-version`. The unversioned signature observed in session 2 used the latter **without** that flag. Never work around it on the client. For a genuine build whose provenance and version are known, the manual equivalent from `apps/desktop` is:
+
+```powershell
+$version = (Get-Content -Raw src-tauri/tauri.conf.json | ConvertFrom-Json).version
+pnpm tauri signer sign --app-version $version $artifactPath
+```
+
+The local packaging script and CI request updater artefacts only when signing is configured. They give the bundler the public key and HTTPS endpoint and then check each expected payload and `.sig` with `verify_update_bundles` **before** reporting success or uploading. This offline gate reads the version from `tauri.conf.json`, not from a filename or the signature. It uses the actual plugin's `restore_update` and `Update::verify`; it does not fetch or install. Use a clean bundle directory. On macOS the updater payload is the `.app.tar.gz`, not the `.dmg`. Use the exact verified payload and the trimmed `.sig` contents in the manifest. Never re-label stale installers as new versions.
+
+**Verification boundary (session 3):** source traced, changes and acceptance tests written; not run on the disk-constrained host. The prior five client tests are not proof that the bundler produced usable signed installers. The unsigned 0.1.0 test installers are **not** release candidates. After the disk safety check, the focused regression command (from repo root, with the workspace CLI already installed) is:
+
+```powershell
+. .\scripts\devenv.ps1
+cargo test --offline --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --lib updater::tests::
+```
+
+This exercises a CLI-signed test payload with an ephemeral key and tests rejection; it is not a full installer build. Verify the real bundler separately in a controlled build using a disposable key. Do not publish the fixture, and do not use production credentials for acceptance testing.
 
 ## Checksums and versions
 

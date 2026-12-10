@@ -4,6 +4,10 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+Session 3 (source only, not yet runtime-verified): require a signed version for all desktop
+updates, reject offers missing an explicit version, and verify signed bundle bytes and version
+before CI upload. Existing unsigned 0.1.0 installers have not been rebuilt.
+
 Verification and hardening session (2026-12-10, session 2). Everything below was found or verified
 with the tests named in TASKS.md; nothing here has been released.
 

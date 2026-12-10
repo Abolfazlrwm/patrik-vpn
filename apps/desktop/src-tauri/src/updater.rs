@@ -20,10 +20,6 @@ use tauri_plugin_updater::UpdaterExt;
 
 const PUBKEY: Option<&str> = option_env!("PATRIK_UPDATER_PUBKEY");
 const ENDPOINT: Option<&str> = option_env!("PATRIK_UPDATER_ENDPOINT");
-/// "false" accepts signatures without a signed version (e.g. from
-/// `tauri signer sign` 2.13, which does not record it) at the cost of the
-/// downgrade protection described in docs/RELEASING.md. Default: required.
-const REQUIRE_SIGNED_VERSION: Option<&str> = option_env!("PATRIK_UPDATER_REQUIRE_SIGNED_VERSION");
 
 /// Whether this build has a configured update key and endpoint.
 pub struct UpdaterEnabled(pub bool);
@@ -33,7 +29,7 @@ pub fn plugin_config(pubkey: &str, endpoint: &str) -> serde_json::Value {
     serde_json::json!({
         "pubkey": pubkey,
         "endpoints": [endpoint],
-        "requireSignedVersion": REQUIRE_SIGNED_VERSION != Some("false")
+        "requireSignedVersion": true
     })
 }
 
@@ -62,13 +58,28 @@ pub struct UpdateStatus {
     available: Option<AvailableUpdate>,
 }
 
+/// PATRIK manifests must contain an explicit `version`. The plugin also accepts
+/// the legacy `name` alias. Do not offer or install an alias-only manifest.
+/// The plugin parses semver and checks the newer-version policy; the signature
+/// comparison happens later, over the downloaded bytes, not during this check.
+async fn check_offer<R: Runtime>(app: &AppHandle<R>) -> Result<Option<tauri_plugin_updater::Update>, String> {
+    let update = app.updater().map_err(|e| e.to_string())?.check().await
+        .map_err(|e| format!("update check failed: {e}"))?;
+    if let Some(offer) = &update {
+        if offer.raw_json.get("version").and_then(|value| value.as_str()).is_none() {
+            return Err("update manifest has no explicit version".into());
+        }
+    }
+    Ok(update)
+}
+
 #[tauri::command]
 pub async fn update_check<R: Runtime>(app: AppHandle<R>, enabled: State<'_, UpdaterEnabled>) -> Result<UpdateStatus, String> {
     let current_version = app.package_info().version.to_string();
     if !enabled.0 {
         return Ok(UpdateStatus { enabled: false, current_version, available: None });
     }
-    let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("update check failed: {e}"))?;
+    let update = check_offer(&app).await?;
     Ok(UpdateStatus {
         enabled: true,
         current_version,
@@ -83,7 +94,7 @@ pub async fn update_install<R: Runtime>(app: AppHandle<R>, enabled: State<'_, Up
     if !enabled.0 {
         return Err("updates are not enabled in this build".into());
     }
-    let Some(update) = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| format!("update check failed: {e}"))? else {
+    let Some(update) = check_offer(&app).await? else {
         return Ok(false);
     };
     // `download_and_install` verifies the signature (and signed version) over
@@ -96,13 +107,12 @@ pub async fn update_install<R: Runtime>(app: AppHandle<R>, enabled: State<'_, Up
 mod tests {
     //! Exercises the real plugin verification path against a local HTTP
     //! server with throwaway minisign keys generated per test run.
-    use super::plugin_config;
+    use super::{check_offer, plugin_config};
     use base64::{engine::general_purpose::STANDARD, Engine};
     use minisign::KeyPair;
     use std::io::{Cursor, Read, Write};
     use std::net::TcpListener;
     use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
-    use tauri_plugin_updater::UpdaterExt;
 
     const ANNOUNCED: &str = "99.0.0";
 
@@ -110,8 +120,7 @@ mod tests {
         STANDARD.encode(kp.pk.to_box().expect("public key box").to_string())
     }
 
-    /// Signs like `tauri signer sign`: base64 of the minisign signature box,
-    /// with the release version in the trusted comment.
+    /// Test signatures in the Tauri wire format. `None` models a legacy signature.
     fn sign(kp: &KeyPair, data: &[u8], version: Option<&str>) -> String {
         let trusted = match version {
             Some(v) => format!("timestamp:1765324800\tfile:patrik-vpn-update.bin\tversion:{v}"),
@@ -123,22 +132,20 @@ mod tests {
     }
 
     /// Serves the manifest at /latest.json and the artefact at /artifact.
-    fn serve(signature: String, artifact: Vec<u8>) -> String {
+    fn serve(signature: String, artifact: Vec<u8>, fields: serde_json::Value) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let base = format!("http://{}", listener.local_addr().expect("addr"));
         let platform = serde_json::json!({ "signature": signature, "url": format!("{base}/artifact") });
-        let manifest = serde_json::json!({
-            "version": ANNOUNCED,
-            "notes": "lab update",
-            "pub_date": "2026-12-10T00:00:00Z",
-            "platforms": {
-                "windows-x86_64": platform, "linux-x86_64": platform,
-                "darwin-x86_64": platform, "darwin-aarch64": platform
-            }
-        })
-        .to_string();
+        let mut manifest = fields;
+        let request_limit = if manifest.get("version").is_some() { 2 } else { 1 };
+        manifest["platforms"] = serde_json::json!({
+            "windows-x86_64": platform, "windows-aarch64": platform,
+            "linux-x86_64": platform, "linux-aarch64": platform,
+            "darwin-x86_64": platform, "darwin-aarch64": platform
+        });
+        let manifest = manifest.to_string();
         std::thread::spawn(move || {
-            for stream in listener.incoming() {
+            for stream in listener.incoming().take(request_limit) {
                 let Ok(mut s) = stream else { continue };
                 let mut buf = [0u8; 8192];
                 let n = s.read(&mut buf).unwrap_or(0);
@@ -165,10 +172,10 @@ mod tests {
 
     /// Checks for the update and downloads it; Err means the plugin rejected it.
     fn fetch(trusted: &KeyPair, signature: String, served: Vec<u8>) -> Result<Vec<u8>, String> {
-        let endpoint = serve(signature, served);
+        let endpoint = serve(signature, served, serde_json::json!({"version": ANNOUNCED}));
         let app = app(trusted, &endpoint);
         tauri::async_runtime::block_on(async {
-            let update = app.handle().updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+            let update = check_offer(app.handle()).await?;
             let update = update.ok_or("no update offered")?;
             assert_eq!(update.version, ANNOUNCED);
             update.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())
@@ -220,5 +227,62 @@ mod tests {
         let key = KeyPair::generate_unencrypted_keypair().expect("keypair");
         let artefact = release();
         fetch(&key, sign(&key, &artefact, None), artefact).expect_err("requireSignedVersion must reject unversioned signatures");
+    }
+
+    #[test]
+    fn manifest_requires_an_explicit_version() {
+        let key = KeyPair::generate_unencrypted_keypair().expect("keypair");
+        for fields in [serde_json::json!({}), serde_json::json!({"name": ANNOUNCED})] {
+            let bytes = release();
+            let endpoint = serve(sign(&key, &bytes, Some(ANNOUNCED)), bytes, fields);
+            let app = app(&key, &endpoint);
+            match tauri::async_runtime::block_on(check_offer(app.handle())) {
+                Err(e) => assert!(e.contains("version"), "unexpected rejection: {e}"),
+                Ok(_) => panic!("manifest missing version was not rejected"),
+            }
+        }
+    }
+
+    #[test]
+    fn cli_versioned_signature_is_accepted_by_client() {
+        // Exercise the pinned packaging CLI, not just the Rust signature fixture.
+        // Only artefact bytes and the detached signature reach disk. Do not let
+        // any configured release key or key path enter the signer invocation.
+        use std::{fs, path::Path, process::{Command, Stdio}};
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let tmp = crate_dir.join("../../../.cache/tmp");
+        fs::create_dir_all(&tmp).expect("project temp directory");
+        let dir = tempfile::tempdir_in(tmp).expect("isolated fixture directory");
+        let artifact = dir.path().join("fixture.bin");
+        let bytes = release();
+        fs::write(&artifact, &bytes).expect("write fixture");
+        let key = KeyPair::generate_encrypted_keypair(Some(String::new())).expect("ephemeral key");
+        let key_box = key.sk.to_box(None).expect("key box");
+        let status = Command::new("node")
+            .arg(crate_dir.join("../node_modules/@tauri-apps/cli/tauri.js"))
+            .args(["signer", "sign", "--app-version", ANNOUNCED])
+            .arg(&artifact)
+            .env_remove("TAURI_SIGNING_PRIVATE_KEY_PATH")
+            .env("TAURI_SIGNING_PRIVATE_KEY", STANDARD.encode(key_box.to_bytes()))
+            .env("TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "")
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+            .status().expect("start locked Tauri CLI");
+        assert!(status.success(), "test-key signing failed: {status}");
+        let sig = fs::read_to_string(dir.path().join("fixture.bin.sig")).expect("CLI signature");
+        let got = fetch(&key, sig.trim().to_owned(), bytes.clone()).expect("verify CLI signature");
+        assert_eq!(got, bytes);
+    }
+
+    #[test]
+    fn edited_trusted_version_is_not_a_valid_signature() {
+        let key = KeyPair::generate_unencrypted_keypair().expect("keypair");
+        let bytes = release();
+        let old = sign(&key, &bytes, Some("1.0.0"));
+        let decoded = String::from_utf8(STANDARD.decode(old).expect("base64")).expect("signature box");
+        let edited = decoded.replace("\tversion:1.0.0", &format!("\tversion:{ANNOUNCED}"));
+        assert_ne!(edited, decoded);
+        let err = fetch(&key, STANDARD.encode(edited), bytes)
+            .expect_err("editing the trusted comment must invalidate its global signature");
+        assert!(err.contains("signature verification failed"), "unexpected rejection: {err}");
     }
 }

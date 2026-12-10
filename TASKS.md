@@ -1,6 +1,6 @@
 # Tasks and verification status
 
-_Last updated: 2026-12-10, end of session 2 (verification and hardening). Statuses follow the
+_Last updated: 2026-12-10, session 3 (desktop update chain source audit). Statuses follow the
 project's Definition of Done: **verified** = implemented, integrated and tested here with the
 results below, and the place of verification is named. Nothing is marked verified on the basis of
 code review alone._
@@ -21,8 +21,8 @@ code review alone._
 | **Linux platform layer** (TUN, policy routing, nftables kill switch, resolv.conf DNS, IPv6 leak blocking, fail-over, crash recovery, cleanup) | `tests/linuxlab` 8/8 — **Linux containers on Docker Desktop's WSL2 kernel 6.18**, not an Ubuntu/Fedora desktop host (no systemd-resolved/NetworkManager) |
 | Local staging journey (register → e-mail → MFA → device → config → tunnel + DNS → disconnect → revoke → node drops peer) and backup/restore drill | `TestLocalStagingJourney` 7/7 (local staging in containers, not a deployment) |
 | OpenVPN library integration (sanitising, lifecycle, status, reconnection, error causes) | `tests/openvpnlab` 6/6 against a real OpenVPN 2.6.23 server in a container |
-| MSI installs, starts, stops and removes the PatrikVPN service | MSI tables read with `scripts/inspect-msi.ps1 -Require` (ServiceInstall/ServiceControl Event 163/MsiServiceConfig SID unrestricted); not installed here |
-| Signed update verification (desktop) | 5 Rust tests with throwaway keys against the real tauri-plugin-updater: genuine accepted; tampered, foreign-key, replayed-older and unversioned rejected |
+| MSI contains service installation/control rows | MSI tables read with `scripts/inspect-msi.ps1 -Require` (ServiceInstall/ServiceControl Event 163/MsiServiceConfig SID unrestricted); not installed here |
+| Desktop updater verifier, session-2 client fixture only | 5 Rust tests with throwaway keys against the real tauri-plugin-updater: genuine accepted; tampered, foreign-key, replayed-older and unversioned rejected |
 | Website + dashboards build, nonce CSP, fa RTL; API image + Compose | session 1 evidence (unchanged code paths) |
 | OpenAPI covers every route | `TestOpenAPICoversEveryRoute` |
 | Android app basic VPN journey | `TestAndroidEmulator` 5/5 — **Android 15 emulator (x86_64, WHPX)**, not a physical device |
@@ -30,6 +30,7 @@ code review alone._
 ### Implemented but not fully verified
 | Feature | What is missing |
 | --- | --- |
+| Desktop update chain after session 3 | Strict client policy + local/CI signed-bundle gate implemented. Three additional acceptance tests written; no session-3 Rust test, signed bundle or install run (C: < 5 GiB). |
 | Windows tunnel (Wintun), WFP kill switch, DNS, service install | Needs an elevated session: run `scripts/verify-windows-elevated.ps1` (written and compiled, **not run**) |
 | macOS utun, pf kill switch | Needs a macOS host/CI runner |
 | Android VPN runtime beyond the basic journey | Verified on an Android 15 emulator: install, sign-in, connect (node handshake), in-tunnel ping + DNS, disconnect. Not yet: failover, airplane mode, process death, permission revocation, reboot restore, expired subscription |
@@ -82,13 +83,12 @@ code review alone._
 - Windows: WFP kill-switch filters end with the daemon process (dynamic session); measured only by
   the elevated script once it is run.
 - Android `targetSdk` is 36 (latest 37). Android has no app-level kill switch.
-- Updater: Tauri CLI 2.13 `signer sign` does not record the version in the signature; production
-  signing must add it or build with `PATRIK_UPDATER_REQUIRE_SIGNED_VERSION=false` (docs/RELEASING.md).
+- Updater: standalone signing without `--app-version` is unsuitable. The source now refuses unversioned updates unconditionally. Verify the CLI fixture and actual bundle sidecars before distribution (docs/RELEASING.md).
 - Configuration requests are serialised per node (row lock) — fine at the measured load; revisit for
   very large nodes.
 
 ## Next steps
-1. Run `scripts/verify-windows-elevated.ps1` from an elevated PowerShell and send back the log.
+1. Free C: first. After confirming cache/temp placement and job-specific headroom, run the focused updater regressions (docs/RELEASING.md). The Windows host lab remains a separate operator task; no elevated log found in session 3.
 2. Move Docker Desktop's disk image to D: (FULL Docker mode) and rerun the labs in CI (`linux-lab` job).
 3. Create the release/updater keys and signing certificates (docs/RELEASING.md), then tag a release.
 4. Wire OpenVPN into the daemon API and UI if it remains a product requirement.

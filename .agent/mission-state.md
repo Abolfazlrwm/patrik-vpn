@@ -1,5 +1,13 @@
 # Mission State — PATRIK VPN
 
+## Session 3 — desktop update chain (current checkpoint, 2026-12-10T11:02:49Z)
+- Start: 2026-12-10T10:57:21Z on clean `main` at `82433b2`. Free space at start: C: 2.037 GiB, D: 43.870 GiB. At checkpoint: C: 2.041 GiB, D: 43.843 GiB. **Emergency: source/Git/existing logs only**; the 72-minute allowance is not a run-time measurement.
+- No `.cache/logs/windows-elevated-*.txt` or companion `.cache/linuxlab/*/windows-*` evidence found. Crash traffic, DNS restoration and WFP cleanup on Windows: unknown. MSI tables are not host installation evidence.
+- Path B only. Reviewed the locked client, bundling paths, signing CLI information and prior test log. Removed the build-time compatibility switch; require an explicit manifest version; local/CI signed bundles must pass the offline pinned-plugin check before success/upload. No production keys, host installation or distribution. The existing unsigned 0.1.0 installers are not release candidates.
+- **IMPLEMENTED BUT NOT FULLY VERIFIED.** Eight focused updater cases in source (five previously run, three new). No Cargo commands, signed packaging, Docker, browser or emulator run this session. The previous five are session-2 client fixtures on Windows, not packaged updater acceptance. Do not combine their pass count with session-3 test results.
+- Historical boundaries: Linux network tests were in WSL2 containers; Android evidence covers basic WireGuard on the emulator, not a physical device, VLESS or multi-hop.
+- Blocker/next: free C: first, then re-check job headroom and D: cache/temp paths. Run only the focused updater regressions before attempting actual signed bundles with an ephemeral key. See `.agent/next-actions.md` and `docs/RELEASING.md`.
+
 ## Session 2 (resume, verify, harden)
 - Session 2 start: **2026-12-10T02:43:01Z** (budget ~5.3 h → target end ~08:00Z). Cumulative before: ~4.7 h.
 - Start conditions: clean tree at `ea96baf`; C: 12.19 GB free, D: 65.01 GB free; Docker data disk still on C:

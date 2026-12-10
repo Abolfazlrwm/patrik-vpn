@@ -150,7 +150,7 @@ jobs:
           Copy-Item wintun/wintun/bin/amd64/wintun.dll apps/desktop/src-tauri/binaries/wintun.dll
       - name: Rust unit tests
         working-directory: apps/desktop/src-tauri
-        run: cargo test --locked || cargo test
+        run: cargo test --locked
       - name: Build installers (unsigned unless signing secrets are configured)
         working-directory: apps/desktop
         shell: bash
@@ -159,7 +159,8 @@ jobs:
           extra=()
           # Updater artefacts (.sig) only when the minisign key is configured.
           if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-            extra=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+            node ../../scripts/write-updater-config.mjs
+            extra=(--config src-tauri/target/patrik-updater.conf.json)
           fi
           if [ "$RUNNER_OS" = "Windows" ]; then
             # NSIS registers the service from its hooks; the MSI installs it with
@@ -168,6 +169,10 @@ jobs:
             pnpm tauri build --bundles msi --config src-tauri/tauri.msi.conf.json "${extra[@]}"
           else
             pnpm tauri build "${extra[@]}"
+          fi
+          if [ "${#extra[@]}" -gt 0 ]; then
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+            cargo run --locked --manifest-path src-tauri/Cargo.toml --example verify_update_bundles -- src-tauri/target/release/bundle
           fi
         env:
           VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://api.example.com' }}
@@ -188,7 +193,12 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/**/*.dmg
             apps/desktop/src-tauri/target/release/bundle/**/*.AppImage
             apps/desktop/src-tauri/target/release/bundle/**/*.deb
-            apps/desktop/src-tauri/target/release/bundle/**/*.sig
+            apps/desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe.sig
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi.sig
+            apps/desktop/src-tauri/target/release/bundle/macos/*.app.tar.gz.sig
+            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb.sig
 
   android:
     name: Android
@@ -271,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           cd artifacts
-          find . -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.apk' -o -name '*.aab' \) \
+          find . -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.app.tar.gz' -o -name '*.apk' -o -name '*.aab' \) \
             -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
