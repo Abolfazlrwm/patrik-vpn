@@ -315,7 +315,7 @@ jobs:
           set -euo pipefail
           mkdir dist
           find artifacts -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.apk' \) \
-            -exec cp {} dist/ \;
+            ! -name 'linuxdeploy*' ! -name '*-debug.apk' -exec cp {} dist/ \;
           cp artifacts/release-checksums/SHA256SUMS.txt dist/
           ls -la dist
       - name: Create the release (pre-release while builds are unsigned)
