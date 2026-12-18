@@ -4,6 +4,12 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.1.0] — 2026-12-18 (first published pre-release)
+
+First public build of the own-server MVP: Windows, macOS and Android packages are built by CI from this tag and attached
+to the GitHub release with `SHA256SUMS.txt`. Installers and APKs are **unsigned** and the product has **not been
+independently audited** — see SECURITY.md before using it on a network you care about.
+
 ### Live demo and desktop redesign
 - **Interactive browser demo** of the real desktop UI (simulated service, `VITE_DEMO=1`), deployed to
   GitHub Pages by `.github/workflows/demo.yml`: https://abolfazlrwm.github.io/patrik-vpn/
@@ -83,7 +89,7 @@ with the tests named in TASKS.md; nothing here has been released.
 - Repeat configuration requests bumped the node's peer-set version (node reload + ~1.5 s wait per
   connect in the load test); unchanged configurations no longer do.
 
-## [0.1.0] — 2026-12-10 (pre-release, not published)
+### Development history — 2026-12-10 (unpublished verification builds)
 
 First integrated version of the PATRIK VPN ecosystem.
 
