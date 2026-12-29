@@ -9,6 +9,7 @@
 [![CI](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml/badge.svg)](https://github.com/Abolfazlrwm/patrik-vpn/actions/workflows/ci.yml)
 [![Demo](https://img.shields.io/badge/demo-live-d4f25a)](https://abolfazlrwm.github.io/patrik-vpn/)
 ![Status](https://img.shields.io/badge/status-MVP%200.1.0-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white)
@@ -222,3 +223,7 @@ recovery. The REST API is documented in [API.md](API.md) and the OpenAPI 3.1 doc
 Contribution workflow: [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as
 described in [SECURITY.md](SECURITY.md). Release history: [CHANGELOG.md](CHANGELOG.md); plans:
 [ROADMAP.md](ROADMAP.md).
+
+## License
+
+[MIT](LICENSE).

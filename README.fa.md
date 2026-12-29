@@ -61,4 +61,8 @@ sudo bash infrastructure/vpn-nodes/patrik-wg.sh add laptop
 با دسترسی مدیر هنوز آزمایش نشده است. جزئیات کامل در [README.md](README.md#project-status)،
 [TASKS.md](TASKS.md) و [SECURITY.md](SECURITY.md).
 
+## مجوز
+
+با مجوز [MIT](LICENSE) منتشر شده است.
+
 </div>
