@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "PATRIK VPN desktop client"
 edition = "2021"
 rust-version = "1.80"
-license = "Proprietary"
+license = "MIT"
 
 [lib]
 name = "patrik_vpn_desktop_lib"

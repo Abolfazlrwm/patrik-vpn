@@ -4,6 +4,9 @@ All notable changes are documented here. The project follows [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+- Released under the MIT License (previously all rights reserved).
+
 ## [0.1.0] — 2026-12-18 (first published pre-release)
 
 First public build of the own-server MVP: Windows, macOS and Android packages are built by CI from this tag and attached
